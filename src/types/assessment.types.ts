@@ -26,7 +26,7 @@ export type ExternalTextPreview = {
 };
 
 export type AgreementTally = { compared: number; agreed: number; absDiffUnits: number };
-export type AiAgreement = { decidedSubmissions: number; compared: number; agreed: number; meanAbsDiffUnits: number | null; byConfidence: Record<'high' | 'medium' | 'low' | 'unknown', AgreementTally>; byQuestion: (AgreementTally & { questionKey: string })[] };
+export type AiAgreement = { decidedSubmissions: number; approvedAsProposed: number; reviewedByTeacher: AgreementTally & { submissions: number }; compared: number; agreed: number; meanAbsDiffUnits: number | null; byConfidence: Record<'high' | 'medium' | 'low' | 'unknown', AgreementTally>; byQuestion: (AgreementTally & { questionKey: string })[] };
 /** Micro-USD tally over grading provider calls; unknown calls are kept apart, never counted as zero. */
 export type GradingCostTally = { calls: number; inputTokens: number; outputTokens: number; knownCostMicros: number; unknownCostCalls: number; unknownReservedMicros: number };
 export type AssessmentCostReport = GradingCostTally & {

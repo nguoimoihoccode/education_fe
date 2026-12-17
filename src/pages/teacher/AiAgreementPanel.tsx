@@ -19,8 +19,14 @@ export function AiAgreementPanel({ assessmentId }: { assessmentId: string }) {
     {data && (data.compared === 0
       ? <p>Chưa có câu nào để so sánh. Số liệu xuất hiện khi giáo viên đã duyệt hoặc ghi sổ những bài có câu AI chấm.</p>
       : <>
-        <p role="status">Đã so {data.compared} câu trên {data.decidedSubmissions} bài giáo viên đã duyệt: giữ nguyên điểm AI ở {data.agreed} câu ({percent(data)}), lệch trung bình {unitsToPoints(data.meanAbsDiffUnits ?? 0)} điểm mỗi câu.</p>
-        <p>Chỉ nên cân nhắc duyệt hàng loạt cho nhóm có tỉ lệ giữ nguyên cao và đã so đủ nhiều câu.</p>
+        <p role="status">Tổng hợp (gồm bài duyệt nguyên điểm AI): Đã so {data.compared} câu trên {data.decidedSubmissions} bài giáo viên đã duyệt: giữ nguyên điểm AI ở {data.agreed} câu ({percent(data)}), lệch trung bình {unitsToPoints(data.meanAbsDiffUnits ?? 0)} điểm mỗi câu.</p>
+        {data.reviewedByTeacher && typeof data.approvedAsProposed === 'number' ? <>
+          <p>Duyệt nguyên bản AI đề xuất: {data.approvedAsProposed}/{data.decidedSubmissions} bài. Nhóm này chưa có bản sửa do giáo viên lưu.</p>
+          {data.reviewedByTeacher.compared > 0
+            ? <p>Trong các bản giáo viên đã lưu: so {data.reviewedByTeacher.compared} câu trên {data.reviewedByTeacher.submissions} bài, giữ nguyên điểm AI ở {data.reviewedByTeacher.agreed} câu ({percent(data.reviewedByTeacher)}).</p>
+            : <p>Chưa có câu AI có điểm trong các bản giáo viên đã lưu.</p>}
+        </> : <p>Chưa có số liệu tách riêng bài duyệt nguyên điểm và bản giáo viên đã lưu.</p>}
+        <p>Tỷ lệ giữ nguyên điểm thể hiện mức đồng thuận, không đo trực tiếp độ chính xác của AI. Số liệu này không xác nhận giáo viên đã đối chiếu từng câu với ảnh bài làm.</p>
         <div className="assessment-table"><table aria-label="Theo mức tin cậy của AI"><thead><tr><th>Mức tin cậy AI</th><th>Số câu so</th><th>Giữ nguyên</th><th>Tỉ lệ</th></tr></thead><tbody>
           {(Object.keys(confidenceLabels) as (keyof typeof confidenceLabels)[]).map(key => <tr key={key}><td>{confidenceLabels[key]}</td><td>{data.byConfidence[key].compared}</td><td>{data.byConfidence[key].agreed}</td><td>{percent(data.byConfidence[key])}</td></tr>)}
         </tbody></table></div>
