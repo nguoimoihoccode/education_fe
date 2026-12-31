@@ -77,4 +77,30 @@ describe('ProtectedRoute', () => {
     expect(screen.getByText('Unauthorized page')).toBeInTheDocument();
     expect(screen.queryByText('Admin content')).not.toBeInTheDocument();
   });
+
+  it('falls back to the roles claim in the access token when user.roles is missing (BUG-QT-02)', () => {
+    const jwt = `header.${Buffer.from(JSON.stringify({ sub: 2, roles: ['teacher'] })).toString('base64url')}.sig`;
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: jwt,
+      user: { id: '2', email: 'teacher.qa@stockvn.vn', displayName: 'Giáo viên QA' } as never,
+    });
+
+    renderProtectedRoute(['teacher', 'principal', 'admin']);
+
+    expect(screen.getByText('Admin content')).toBeInTheDocument();
+  });
+
+  it('still redirects when neither user.roles nor the token carries a required role', () => {
+    const jwt = `header.${Buffer.from(JSON.stringify({ sub: 3, roles: ['student'] })).toString('base64url')}.sig`;
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: jwt,
+      user: { id: '3', email: 'student.qa@stockvn.vn', displayName: 'Học sinh QA' } as never,
+    });
+
+    renderProtectedRoute(['teacher']);
+
+    expect(screen.getByText('Unauthorized page')).toBeInTheDocument();
+  });
 });
