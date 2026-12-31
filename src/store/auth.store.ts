@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { authApi, type User } from '../api/auth.api';
 import { clearApiSessionState } from '../api/client';
+import { withTokenRoles } from '../utils/jwtRoles';
 
 
 interface AuthState {
@@ -37,7 +38,7 @@ export const useAuthStore = create<AuthState>()(
           set({
             accessToken: response.accessToken,
             refreshToken: response.refreshToken,
-            user: response.user,
+            user: withTokenRoles(response.user, response.accessToken),
             isAuthenticated: true,
             isLoading: false,
           });
@@ -56,7 +57,7 @@ export const useAuthStore = create<AuthState>()(
           set({
             accessToken: response.accessToken,
             refreshToken: response.refreshToken,
-            user: response.user,
+            user: withTokenRoles(response.user, response.accessToken),
             isAuthenticated: true,
             isLoading: false,
           });
@@ -84,13 +85,13 @@ export const useAuthStore = create<AuthState>()(
         set({
           accessToken,
           refreshToken,
-          user: user ?? get().user,
+          user: withTokenRoles(user ?? get().user, accessToken),
           isAuthenticated: !!accessToken,
         });
       },
 
       setUser: (user: User) => {
-        set({ user });
+        set({ user: withTokenRoles(user, get().accessToken) });
       },
 
       clearError: () => {
@@ -105,6 +106,16 @@ export const useAuthStore = create<AuthState>()(
         user: state.user,
         isAuthenticated: state.isAuthenticated,
       }),
+      // Rehydrated sessions saved before roles were included still recover
+      // their roles from the stored access token.
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<AuthState>;
+        return {
+          ...current,
+          ...saved,
+          user: withTokenRoles(saved.user ?? null, saved.accessToken ?? null),
+        };
+      },
     }
   )
 );
