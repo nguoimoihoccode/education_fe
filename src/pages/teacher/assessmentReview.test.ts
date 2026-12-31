@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AssessmentSubmission } from '@/types/assessment.types';
 import { needsAttention, proposedUnits } from './assessmentReview';
 import { jobErrorMessage } from './assessmentScores';
+import { jobFailureMessage } from './assessmentMessages';
 
 const base = { id: 's', studentId: 1, identityState: 'confirmed', identityRevision: 1, inputRevision: 1, processingState: 'idle', answers: [], pages: [] } as unknown as AssessmentSubmission;
 const review = (flags: unknown[] = []) => ({ id: 'r', contentHash: 'h', earnedUnits: 500, ungradedMaxUnits: 0, flags, effectiveResults: [] }) as unknown as AssessmentSubmission['currentReview'];
@@ -36,5 +37,21 @@ describe('jobErrorMessage', () => {
     expect(jobErrorMessage('attempt_limit')).toContain('3 lần');
     expect(jobErrorMessage('something_new')).not.toContain('something_new');
     expect(jobErrorMessage(undefined)).toContain('Cần kiểm tra');
+  });
+});
+
+describe('jobFailureMessage', () => {
+  it('explains privacy_layout_review_required with the retry and re-draw paths (BUG-QT-17)', () => {
+    const text = jobFailureMessage('privacy_layout_review_required');
+    expect(text).toContain('vùng giấy chính');
+    expect(text).toContain('Thử lại công việc');
+    expect(text).toContain('Chọn lại tờ giấy chính');
+    expect(text).not.toContain('privacy_layout_review_required');
+    expect(text).not.toContain('Cần kiểm tra. Bấm thử lại');
+  });
+  it('falls back to the shared job error copy for every other code', () => {
+    expect(jobFailureMessage('attempt_limit')).toContain('3 lần');
+    expect(jobFailureMessage('something_new')).toContain('Cần kiểm tra');
+    expect(jobFailureMessage(undefined)).toContain('Cần kiểm tra');
   });
 });

@@ -572,6 +572,34 @@ it('offers confirm-score and answer corrections for answer_unreadable and choice
   ));
 });
 
+it('explains privacy_layout_review_required on the run and submission pages and lets the teacher retry (BUG-QT-17)', async () => {
+  const a = { id: 'a', title: 'Kiểm tra', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 2250, capabilities: { canReview: true, canProcess: true }, examVersions: [] };
+  const s: AssessmentSubmission = { id: 's1', studentId: 1, displayName: 'Học sinh A', identityState: 'confirmed', identityRevision: 1, inputRevision: 1, processingState: 'failed', uploadReady: true, pages: [] };
+  vi.mocked(assessmentApi.context).mockResolvedValue({ enabled: true, capabilities: {}, classes: [] });
+  vi.mocked(assessmentApi.list).mockResolvedValue({ items: [a], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.detail).mockResolvedValue(a);
+  vi.mocked(assessmentApi.submissions).mockResolvedValue({ items: [s], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.progress).mockResolvedValue({ counts: { 'extract:failed': 1 }, jobs: [{ id: 'j1', state: 'failed', stage: 'extract', submissionId: 's1', inputRevision: 1, lastErrorCode: 'privacy_layout_review_required' }] });
+  vi.mocked(assessmentApi.roster).mockResolvedValue([{ id: 1, displayName: 'Học sinh A' }]);
+  vi.mocked(assessmentApi.submission).mockResolvedValue(s);
+  vi.mocked(assessmentApi.retry).mockResolvedValue({} as never);
+
+  // Run overview: the failed job banner explains the layout stop and offers retry.
+  const run = renderRoutes('/teaching/assessments/a');
+  expect(await screen.findByText(/Xử lý thất bại: Không xác định được vùng giấy chính/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại công việc' }));
+  await waitFor(() => expect(assessmentApi.retry).toHaveBeenCalledWith('a', 'j1'));
+  run.unmount();
+  cleanup();
+  vi.mocked(assessmentApi.retry).mockClear();
+
+  // Review workspace: same explanation + retry button (was a dead-end before).
+  renderRoutes('/teaching/assessments/a/submissions/s1');
+  expect(await screen.findByText(/Xử lý thất bại: Không xác định được vùng giấy chính/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại công việc' }));
+  await waitFor(() => expect(assessmentApi.retry).toHaveBeenCalledWith('a', 'j1'));
+});
+
 it('shows a failed export with its reason and retry, disables export before finalize, and dedupes history (BUG-QT-10)', async () => {
   const a = {
     id: 'a', title: 'Kiểm tra', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 1000,

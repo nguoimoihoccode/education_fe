@@ -13,7 +13,7 @@ import { AssessmentEvidence } from './AssessmentEvidence';
 import { SubmissionReviewPanel } from './SubmissionReviewPanel';
 import { nextAttentionAfter, useAssessmentRun } from './assessmentRunData';
 import { AssessmentShortcuts, EvidenceLink } from './assessmentShared';
-import { message } from './assessmentMessages';
+import { jobFailureMessage, message } from './assessmentMessages';
 import { assessmentLabel } from './assessmentScores';
 
 export default function AssessmentSubmissionPage() {
@@ -28,7 +28,7 @@ function AssessmentSubmissionView({ id, sid }: { id: string; sid: string }) {
   const [error, setError] = useState('');
   const [pageId, setPageId] = useState('');
   const data = useAssessmentRun(id);
-  const { a, rows, students, needsExamReview, writable } = data;
+  const { a, rows, students, needsExamReview, writable, jobs } = data;
   const submissionQuery = useQuery({
     queryKey: ['assessments', id, 'submission', sid],
     queryFn: () => assessmentApi.submission(id, sid),
@@ -68,6 +68,11 @@ function AssessmentSubmissionView({ id, sid }: { id: string; sid: string }) {
   const nextAttention = nextAttentionCandidate && nextAttentionCandidate !== sid ? nextAttentionCandidate : '';
   const open = (submissionId: string) => navigate(`/teaching/assessments/${id}/submissions/${submissionId}`);
   const examError = needsExamReview.get(sid)?.code;
+  // A failed job for the current input revision: show why and let the teacher retry
+  // right here (BUG-QT-17 — the workspace used to be a dead-end for layout stops).
+  const failedJob = s
+    ? jobs.find(job => job.submissionId === sid && job.state === 'failed' && (job.inputRevision === undefined || job.inputRevision === s.inputRevision))
+    : undefined;
 
   return (
     <main className="mx-auto w-full max-w-[1500px] px-4 py-6 pb-16 sm:px-6 lg:px-8">
@@ -108,6 +113,18 @@ function AssessmentSubmissionView({ id, sid }: { id: string; sid: string }) {
           <AlertDescription className="flex w-full items-start justify-between gap-3">
             <span>{error}</span>
             <Button variant="ghost" size="sm" onClick={() => setError('')}>Đóng</Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {failedJob && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription className="flex w-full flex-wrap items-center justify-between gap-3">
+            <span>Xử lý thất bại: {jobFailureMessage(failedJob.lastErrorCode)}</span>
+            {writable && a.capabilities.canProcess && (
+              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run(() => assessmentApi.retry(id, failedJob.id))}>Thử lại công việc</Button>
+            )}
           </AlertDescription>
         </Alert>
       )}

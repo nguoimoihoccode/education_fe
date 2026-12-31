@@ -1,8 +1,24 @@
+import { jobErrorMessage } from './assessmentScores';
+
 export const examAttention: Record<string, string> = {
   exam_code_conflict: 'Mã hoặc nội dung trên bài khác đề đang đối chiếu. Kiểm tra ảnh gốc và mã đề.',
   exam_version_confirmation_required: 'Chưa đủ thông tin để xác nhận phiên bản đề. Bổ sung trang hoặc chọn mã đề đã kiểm tra.',
   exam_import_pending: 'Bài đang chờ nhập và duyệt đáp án Word của mã đề này.',
 };
+
+/**
+ * Vietnamese reason for a failed grading job (run banner + review workspace).
+ * `privacy_layout_review_required` means the privacy layout pass could not
+ * confirm a safe paper region or the reader could not tell the page role
+ * (worker `private_layout.py` / `extract_grade.py`) — the teacher can retry,
+ * draw the paper region again on the page, or grade manually (BUG-QT-17).
+ */
+export function jobFailureMessage(code?: string | null): string {
+  if (code === 'privacy_layout_review_required') {
+    return 'Không xác định được vùng giấy chính hoặc loại trang bài trên ảnh. Hãy bấm «Thử lại công việc»; nếu vẫn lỗi, mở bài và dùng «Chọn lại tờ giấy chính» để vẽ vùng giấy cần chấm, hoặc chuyển sang chấm thủ công.';
+  }
+  return jobErrorMessage(code);
+}
 
 /** Vietnamese reason for a failed export job (`exportStatus.errorCode`). */
 export function exportErrorMessage(code?: string | null): string {

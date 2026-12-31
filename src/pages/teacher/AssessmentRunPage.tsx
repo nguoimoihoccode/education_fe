@@ -23,12 +23,12 @@ import { AssessmentSteps } from './AssessmentStepsNav';
 import { ExamPanel } from './AssessmentExamPanels';
 import { AiAgreementPanel } from './AiAgreementPanel';
 import { AssessmentCostPanel } from './AssessmentCostPanel';
-import { assessmentLabel, jobErrorMessage, unitsToPoints } from './assessmentScores';
+import { assessmentLabel, unitsToPoints } from './assessmentScores';
 import { canFinalizeReview } from './assessmentReview';
 import { assessmentSteps, type AssessmentStep } from './assessmentSteps';
 import { nextAttentionAfter, useAssessmentRun } from './assessmentRunData';
 import { AssessmentShortcuts, NativeSelect, StatCard } from './assessmentShared';
-import { examAttention, exportErrorMessage, message } from './assessmentMessages';
+import { examAttention, exportErrorMessage, jobFailureMessage, message } from './assessmentMessages';
 
 type RunAction = (action: () => Promise<unknown>, setPending?: (pending: boolean) => void) => Promise<void>;
 
@@ -157,7 +157,7 @@ function AssessmentRunView({ id }: { id: string }) {
           {progress.data?.warnings?.map((w, i) => <p key={i}>{w}</p>)}
           {jobs.filter(j => ['failed', 'paused'].includes(j.state) && j.stage !== 'template' && !j.lastErrorCode?.startsWith('pilot_') && !examAttention[j.lastErrorCode ?? '']).map(j => (
             <div key={j.id} className="flex flex-wrap items-center gap-2 text-sm text-ui-fg">
-              <span>Xử lý thất bại: {jobErrorMessage(j.lastErrorCode)}</span>
+              <span>Xử lý thất bại: {jobFailureMessage(j.lastErrorCode)}</span>
               {writable && a.capabilities.canProcess && <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(() => assessmentApi.retry(id, j.id))}>Thử lại công việc</Button>}
             </div>
           ))}
