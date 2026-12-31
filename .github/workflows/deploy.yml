@@ -67,8 +67,10 @@ jobs:
           context: .
           file: Dockerfile
           push: true
+          # Same-origin path: nginx serves the SPA and proxies /api/ to the backend.
+          # A stale repo secret pointing at an http host made every XHR mixed-content.
           build-args: |
-            VITE_API_URL=${{ secrets.VITE_API_URL }}
+            VITE_API_URL=/api
           tags: |
             ${{ env.FRONTEND_IMAGE }}:${{ github.sha }}
             ${{ env.FRONTEND_IMAGE }}:latest

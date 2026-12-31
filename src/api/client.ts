@@ -2,8 +2,9 @@ import axios from 'axios';
 import { setupCache, buildWebStorage } from 'axios-cache-interceptor';
 import { useAuthStore } from '../store/auth.store';
 import { clearClientSessionStorage } from './session-cleanup';
+import { resolveApiBaseUrl } from './apiBaseUrl';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL, window.location);
 
 // Tạo base axios instance
 const axiosInstance = axios.create({

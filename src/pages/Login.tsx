@@ -3,6 +3,7 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { isOnboarded } from '../utils/onboarding';
+import { resolveApiBaseUrl } from '../api/apiBaseUrl';
 import { Lock, Mail, ArrowRight, GraduationCap, Eye, EyeOff } from 'lucide-react';
 import '../styles/stock-redesign.css';
 import './Login.css';
@@ -16,7 +17,7 @@ export const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+  const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL, window.location);
 
   const googleError = searchParams.get('error') === 'google_auth_failed'
     ? 'Đăng nhập Google thất bại. Vui lòng thử lại.'
