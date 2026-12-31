@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import AssessmentsPage from './AssessmentsPage';
 import { AssessmentClassUpload } from './AssessmentClassUpload';
@@ -8,9 +9,15 @@ import { assessmentApi } from '@/api/assessment.api';
 import type { AssessmentSubmission } from '@/types/assessment.types';
 vi.mock('@/api/assessment.api', async importOriginal => ({ ...(await importOriginal<typeof import('@/api/assessment.api')>()), assessmentApi: { context: vi.fn(), list: vi.fn(), detail: vi.fn(), submissions: vi.fn(), progress: vi.fn(), roster: vi.fn(), submission: vi.fn(), approveReview: vi.fn(), review: vi.fn(), approveExam: vi.fn(), examImpact: vi.fn(), finalize: vi.fn(), withdraw: vi.fn(), exportAccess: vi.fn(), requestExport: vi.fn(), createSubmission: vi.fn(), upload: vi.fn(), process: vi.fn() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+function renderPage(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }), initialEntry = '/teaching/assessments') {
+  return render(<MemoryRouter initialEntries={[initialEntry]}><QueryClientProvider client={queryClient}><AssessmentsPage /></QueryClientProvider></MemoryRouter>);
+}
+function LocationSearch() {
+  return <output data-testid="location-search">{useLocation().search}</output>;
+}
 it('shows a read-only preview without querying live assessments', async () => {
   vi.mocked(assessmentApi.context).mockResolvedValue({ enabled: false, capabilities: {}, classes: [] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AssessmentsPage /></QueryClientProvider>);
+  renderPage();
   expect(await screen.findByRole('heading', { name: 'Xem trước quy trình chấm bài' })).toBeInTheDocument();
   expect(screen.getByRole('table', { name: 'Kết quả minh họa' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Tạo đợt chấm' })).toBeDisabled();
@@ -45,7 +52,7 @@ it('only lets the teacher select a batch after a separate review approval', asyn
     return { reviewApproved: true, reviewRevisionId: 'r' };
   });
   vi.mocked(assessmentApi.finalize).mockResolvedValue({ items: [{ submissionId: 's', outcome: 'finalized', score: 5 }] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AssessmentsPage /></QueryClientProvider>);
+  renderPage();
   fireEvent.click(await screen.findByRole('button', { name: 'Kiểm tra' }));
   expect(await screen.findByRole('button', { name: 'Chốt 0 bài đã kiểm tra vào sổ điểm' })).toBeDisabled();
   const selection = await screen.findByRole('checkbox', { name: 'Chọn bài của Học sinh A' });
@@ -78,7 +85,7 @@ it('prepares two students before uploading and retries only the failed file in i
   const photoA = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
   const photoB = new File(['b'], 'b.jpg', { type: 'image/jpeg' });
   vi.mocked(assessmentApi.upload).mockImplementationOnce(async () => { throw new Error('Mất mạng'); });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AssessmentsPage /></QueryClientProvider>);
+  renderPage();
   fireEvent.click(await screen.findByRole('button', { name: 'Kiểm tra' }));
   const panel = within(await screen.findByRole('region', { name: 'Tải bài cả lớp' }));
   await panel.findByRole('option', { name: 'Học sinh A' });
@@ -111,7 +118,7 @@ it('prepares two students before uploading and retries only the failed file in i
   // Fetch the latest verification state, independently of the browser upload queue.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   cleanup();
-  render(<QueryClientProvider client={queryClient}><AssessmentsPage /></QueryClientProvider>);
+  renderPage(queryClient);
   fireEvent.click(await screen.findByRole('button', { name: 'Kiểm tra' }));
   await screen.findByText('1 bài sẵn sàng xử lý trên trang này. Các bài còn thiếu file hoặc đang xác thực sẽ chờ.');
   fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu xử lý' }));
@@ -175,7 +182,7 @@ it('lets the teacher accept the AI score for a flagged question and filter to su
   vi.mocked(assessmentApi.roster).mockResolvedValue([{ id: 1, displayName: 'Học sinh A' }]);
   vi.mocked(assessmentApi.submission).mockResolvedValue(flagged);
   vi.mocked(assessmentApi.review).mockResolvedValue({} as never);
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AssessmentsPage /></QueryClientProvider>);
+  renderPage();
   fireEvent.click(await screen.findByRole('button', { name: 'Kiểm tra' }));
   expect(await screen.findByText('2 bài · 1 cần xem · 1 đã duyệt · 0 đang xử lý')).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Chỉ hiện bài cần xem' }));
@@ -197,7 +204,7 @@ it('warns how many submissions an answer-key approval will regrade and reports t
   vi.mocked(assessmentApi.roster).mockResolvedValue([]);
   vi.mocked(assessmentApi.examImpact).mockResolvedValue({ submissionCount: 12, questionCount: 20 });
   vi.mocked(assessmentApi.approveExam).mockResolvedValue({ jobIds: ['j1', 'j2', 'j3'] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AssessmentsPage /></QueryClientProvider>);
+  renderPage();
   fireEvent.click(await screen.findByRole('button', { name: 'Kiểm tra' }));
   fireEvent.click(await screen.findByRole('checkbox', { name: /Tôi đã kiểm tra nội dung, đáp án và thang điểm/ }));
   expect(await screen.findByText(/đang gắn với 12 bài/)).toBeTruthy();
@@ -217,7 +224,7 @@ it('approves a clean Word key in one click from the quick review', async () => {
   vi.mocked(assessmentApi.roster).mockResolvedValue([]);
   vi.mocked(assessmentApi.examImpact).mockResolvedValue({ submissionCount: 0, questionCount: 1 });
   vi.mocked(assessmentApi.approveExam).mockResolvedValue({ jobIds: [] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AssessmentsPage /></QueryClientProvider>);
+  renderPage();
   fireEvent.click(await screen.findByRole('button', { name: 'Kiểm tra' }));
   const quick = await screen.findByRole('region', { name: 'Duyệt nhanh mã đề 101' });
   expect(quick.textContent).toContain('Đáp án trắc nghiệm: I.1 B');
@@ -265,7 +272,7 @@ it('keeps grade withdrawal and existing exports open while paused, and hides pro
   vi.mocked(assessmentApi.withdraw).mockResolvedValue({} as never);
   vi.mocked(assessmentApi.exportAccess).mockResolvedValue({ url: 'blob:existing-xlsx' });
 
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AssessmentsPage /></QueryClientProvider>);
+  renderPage();
   fireEvent.click(await screen.findByRole('button', { name: 'Kiểm tra HK1' }));
   expect(await screen.findByText(/Chấm bài tự động của lớp × môn này đang tạm dừng/)).toBeTruthy();
   expect(screen.queryByText(/Xử lý thất bại:/)).toBeNull();
@@ -282,4 +289,37 @@ it('keeps grade withdrawal and existing exports open while paused, and hides pro
   fireEvent.change(screen.getByLabelText('Lý do rút điểm'), { target: { value: 'Nhập nhầm mã đề' } });
   fireEvent.click(screen.getByRole('button', { name: 'Rút điểm khỏi sổ' }));
   await waitFor(() => expect(assessmentApi.withdraw).toHaveBeenCalledWith('a', 'pub1', 2, 'Nhập nhầm mã đề'));
+});
+
+it('deep-links a run and submission through the URL and moves between submissions', async () => {
+  const a = { id: 'a', title: 'Kiểm tra', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 1000, capabilities: { canReview: true }, examVersions: [] };
+  const base = { studentId: 1, identityState: 'confirmed' as const, identityRevision: 1, inputRevision: 1, processingState: 'complete' as const };
+  const flagged = { code: 'low_confidence', severity: 'blocking' as const, questionKey: 'II.1', message: 'AI chưa chắc chắn', resolutionState: 'open' as const };
+  const s1: AssessmentSubmission = { ...base, id: 's1', displayName: 'Học sinh A', currentReview: { id: 'r1', contentHash: 'h1', earnedUnits: 500, ungradedMaxUnits: 0, flags: [flagged], effectiveResults: [] } };
+  const s2: AssessmentSubmission = { ...base, id: 's2', studentId: 2, displayName: 'Học sinh B', reviewApproved: true, currentReview: { id: 'r2', contentHash: 'h2', earnedUnits: 600, ungradedMaxUnits: 0, flags: [], effectiveResults: [] } };
+  const s3: AssessmentSubmission = { ...base, id: 's3', studentId: 3, displayName: 'Học sinh C', currentReview: { id: 'r3', contentHash: 'h3', earnedUnits: 700, ungradedMaxUnits: 0, flags: [flagged], effectiveResults: [] } };
+  const byId: Record<string, AssessmentSubmission> = { s1, s2, s3 };
+  vi.mocked(assessmentApi.context).mockResolvedValue({ enabled: true, capabilities: {}, classes: [] });
+  vi.mocked(assessmentApi.list).mockResolvedValue({ items: [a], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.detail).mockResolvedValue(a);
+  vi.mocked(assessmentApi.submissions).mockResolvedValue({ items: [s1, s2, s3], total: 3, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.progress).mockResolvedValue({ counts: {} });
+  vi.mocked(assessmentApi.roster).mockResolvedValue([{ id: 1, displayName: 'Học sinh A' }, { id: 2, displayName: 'Học sinh B' }, { id: 3, displayName: 'Học sinh C' }]);
+  vi.mocked(assessmentApi.submission).mockImplementation(async (_id, sid) => byId[sid]);
+
+  render(<MemoryRouter initialEntries={['/teaching/assessments?run=a&submission=s2']}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AssessmentsPage /><LocationSearch /></QueryClientProvider></MemoryRouter>);
+  expect(await screen.findByRole('heading', { name: 'Kiểm tra bài: Học sinh B' })).toBeInTheDocument();
+  expect(screen.getByText('Bài 2/3')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Bài trước' }));
+  expect(await screen.findByRole('heading', { name: 'Kiểm tra bài: Học sinh A' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByTestId('location-search').textContent).toContain('submission=s1'));
+  fireEvent.click(screen.getByRole('button', { name: 'Bài tiếp' }));
+  expect(await screen.findByRole('heading', { name: 'Kiểm tra bài: Học sinh B' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Bài tiếp' }));
+  expect(await screen.findByRole('heading', { name: 'Kiểm tra bài: Học sinh C' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Bài cần xem tiếp theo' }));
+  expect(await screen.findByRole('heading', { name: 'Kiểm tra bài: Học sinh A' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Đóng bài' }));
+  await waitFor(() => expect(screen.queryByRole('heading', { name: /Kiểm tra bài:/ })).toBeNull());
+  await waitFor(() => expect(screen.getByTestId('location-search').textContent).toBe('?run=a'));
 });

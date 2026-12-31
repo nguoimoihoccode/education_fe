@@ -2,6 +2,7 @@ import {usePrivateArtifactUrl} from './usePrivateArtifactUrl';
 import {AssessmentEvidence} from './AssessmentEvidence';
 import {pointsToUnits,unitsToPoints,assessmentLabel,jobErrorMessage} from './assessmentScores';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type SortingState } from '@tanstack/react-table';
 import { AlertCircle, CheckCircle2, ClipboardCheck, FileText, Plus, Search, Clock3 } from 'lucide-react';
@@ -44,7 +45,21 @@ export default function AssessmentsPage() {
   const [listPage, setListPage] = useState(1);
   const [classId, setClassId] = useState('');
   const [subjectId, setSubjectId] = useState('');
-  const [activeId, setActiveId] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeId = searchParams.get('run') ?? '';
+  const openId = searchParams.get('submission') ?? '';
+  const updateQuery = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value); else next.delete(key);
+    }
+    setSearchParams(next, { replace: true });
+  };
+  const selectRun = (id: string) => updateQuery({ run: id || null, submission: null });
+  const openSubmission = (submissionId: string) => {
+    if (openId === submissionId) document.getElementById(`assessment-submission-${submissionId}`)?.scrollIntoView?.();
+    updateQuery({ submission: submissionId || null });
+  };
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploadingClass, setUploadingClass] = useState(false);
@@ -77,8 +92,8 @@ export default function AssessmentsPage() {
         <div><h2>Lớp và môn</h2><p>Chọn phạm vi cần chấm bài. Danh sách bên dưới chỉ hiện đợt chấm thuộc phạm vi này.</p></div>
       </div>
       <div className="assessment-controls assessment-toolbar-fields">
-        <label>Lớp<select value={classId} onChange={e => { setClassId(e.target.value); setSubjectId(''); setListPage(1); setActiveId(''); }}><option value="">Tất cả lớp</option>{context.data.classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label>Môn<select value={subjectId} onChange={e => { setSubjectId(e.target.value); setListPage(1); setActiveId(''); }}><option value="">Chọn môn</option>{selectedClass?.subjects.map(s => <option key={s.id} value={s.id}>{s.name}{s.pilotState === 'closed' ? ' (chưa mở)' : s.pilotState === 'paused' ? ' (tạm dừng)' : ''}</option>)}</select></label>
+        <label>Lớp<select value={classId} onChange={e => { setClassId(e.target.value); setSubjectId(''); setListPage(1); selectRun(''); }}><option value="">Tất cả lớp</option>{context.data.classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label>Môn<select value={subjectId} onChange={e => { setSubjectId(e.target.value); setListPage(1); selectRun(''); }}><option value="">Chọn môn</option>{selectedClass?.subjects.map(s => <option key={s.id} value={s.id}>{s.name}{s.pilotState === 'closed' ? ' (chưa mở)' : s.pilotState === 'paused' ? ' (tạm dừng)' : ''}</option>)}</select></label>
       </div>
       {context.data.classes.length === 0 && (
         <p className="assessment-hint" role="status">Tài khoản chưa có lớp/môn được phân công. Quản trị trường cần gán lớp, môn và mở thí điểm trước khi tạo đợt chấm.</p>
@@ -86,7 +101,7 @@ export default function AssessmentsPage() {
     </section>
     {context.data.capabilities.canCreate && <details className="assessment-panel assessment-create">
       <summary><span className="assessment-create-title"><Plus size={16} aria-hidden="true" />Tạo đợt chấm mới</span><span className="assessment-summary-hint">Thiết lập nhanh một đợt chấm</span></summary>
-      <form className="assessment-form-grid" onSubmit={e => { e.preventDefault(); const data = new FormData(e.currentTarget); void run(async () => { const a = await assessmentApi.create({ title: String(data.get('title')), classId, subjectId, academicYearId: selectedClass!.academicYearId, examDate: String(data.get('date')), term: Number(data.get('term')), testType: String(data.get('type')), coefficient: Number(data.get('coefficient')), maxScoreUnits: pointsToUnits(Number(data.get('max'))) }); setActiveId(a.id); }); }}>
+      <form className="assessment-form-grid" onSubmit={e => { e.preventDefault(); const data = new FormData(e.currentTarget); void run(async () => { const a = await assessmentApi.create({ title: String(data.get('title')), classId, subjectId, academicYearId: selectedClass!.academicYearId, examDate: String(data.get('date')), term: Number(data.get('term')), testType: String(data.get('type')), coefficient: Number(data.get('coefficient')), maxScoreUnits: pointsToUnits(Number(data.get('max'))) }); selectRun(a.id); }); }}>
       <label>Tên đợt chấm<input name="title" required maxLength={200} placeholder="VD: Kiểm tra Công nghệ 8 – giữa kỳ" /></label>
       <label>Ngày kiểm tra<input name="date" type="date" required /></label>
       <label>Học kỳ<select name="term"><option value="1">Học kỳ 1</option><option value="2">Học kỳ 2</option></select></label>
@@ -111,7 +126,7 @@ export default function AssessmentsPage() {
         {list.isError ? <p role="alert">Không tải được danh sách đợt chấm.</p> : list.isPending ? <p role="status" className="assessment-muted">Đang tải danh sách đợt chấm…</p> : list.data?.items.length ? (
           <ul className="assessment-run-list">
             {list.data.items.map(a => <li key={a.id}>
-              <button type="button" aria-label={a.title} title={a.title} className={`assessment-run-item${activeId === a.id ? ' is-active' : ''}`} aria-pressed={activeId === a.id} disabled={busy || uploadingClass} onClick={() => setActiveId(a.id)}>
+              <button type="button" aria-label={a.title} title={a.title} className={`assessment-run-item${activeId === a.id ? ' is-active' : ''}`} aria-pressed={activeId === a.id} disabled={busy || uploadingClass} onClick={() => selectRun(a.id)}>
                 <span className="assessment-run-name">{a.title}</span>
                 <span className="assessment-run-meta" aria-hidden="true">{a.archivedAt ? 'Đã lưu trữ' : a.pilotState === 'paused' ? 'Đang tạm dừng' : 'Đang hoạt động'}</span>
               </button>
@@ -123,7 +138,7 @@ export default function AssessmentsPage() {
         {list.data && list.data.total > 100 && <div className="assessment-controls assessment-pagination"><button type="button" disabled={listPage === 1} onClick={() => setListPage(p => p - 1)}>Đợt chấm trước</button><span>Trang {listPage}</span><button type="button" disabled={listPage * 100 >= list.data.total} onClick={() => setListPage(p => p + 1)}>Đợt chấm tiếp</button></div>}
       </aside>
       <section className="assessment-workspace">
-        {activeId ? <AssessmentDetail key={activeId} id={activeId} run={run} busy={busy} uploadingClass={uploadingClass} runClassUpload={action => run(action, setUploadingClass)} /> : (
+        {activeId ? <AssessmentDetail key={activeId} id={activeId} openId={openId} openSubmission={openSubmission} run={run} busy={busy} uploadingClass={uploadingClass} runClassUpload={action => run(action, setUploadingClass)} /> : (
           <div className="assessment-panel assessment-empty-state">
             <span className="assessment-icon-tile"><FileText size={20} aria-hidden="true" /></span>
             <h2>{activeAssessment ? activeAssessment.title : 'Chọn một đợt chấm để bắt đầu'}</h2>
@@ -170,8 +185,10 @@ function AssessmentPreview() {
   );
 }
 
-function AssessmentDetail({ id, run, busy, uploadingClass, runClassUpload }: {
+function AssessmentDetail({ id, openId, openSubmission, run, busy, uploadingClass, runClassUpload }: {
   id: string;
+  openId: string;
+  openSubmission: (submissionId: string) => void;
   run: (action: () => Promise<unknown>) => Promise<void>;
   busy: boolean;
   uploadingClass: boolean;
@@ -182,7 +199,6 @@ function AssessmentDetail({ id, run, busy, uploadingClass, runClassUpload }: {
   const submissions = useQuery({ queryKey: ['assessments', id, 'submissions', submissionPage], queryFn: () => assessmentApi.submissions(id, submissionPage), refetchInterval: query => { const items = query.state.data?.items; return !items || items.some(row => ['queued', 'running'].includes(row.processingState) || row.uploadReady === false) ? 5000 : false; } });
   const progress = useQuery({ queryKey: ['assessments', id, 'progress'], queryFn: () => assessmentApi.progress(id), refetchInterval: query => { const jobs = query.state.data?.jobs; return !jobs || jobs.some(job => ['pending', 'dispatched', 'queued', 'running', 'retry_wait'].includes(job.state)) ? 5000 : false; } });
   const roster = useQuery({ queryKey: ['assessments', id, 'roster'], queryFn: () => assessmentApi.roster(detail.data!.classId, detail.data!.subjectId), enabled: !!detail.data && !detail.data.roster });
-  const [openId, setOpenId] = useState('');
   const [exportId,setExportId]=useState('');
   const [downloadUrl,setDownloadUrl]=usePrivateArtifactUrl();
   const exportStatus=useQuery({queryKey:['assessments',id,'export',exportId],queryFn:()=>assessmentApi.exportStatus(id,exportId),enabled:!!exportId,refetchInterval:query=>query.state.data?.state==='completed'||query.state.data?.state==='failed'?false:3000});
@@ -214,14 +230,11 @@ function AssessmentDetail({ id, run, busy, uploadingClass, runClassUpload }: {
   const approvedCount = rows.filter(row => row.reviewApproved || row.publication?.state === 'active').length;
   const busyCount = rows.filter(row => ['queued', 'running'].includes(row.processingState)).length;
   const visibleRows = onlyAttention ? attentionRows : rows;
+  const nextAttentionId = attentionRows.length
+    ? attentionRows[(attentionRows.findIndex(row => row.id === openId) + 1) % attentionRows.length].id
+    : '';
   function openNextAttention() {
-    if (!attentionRows.length) return;
-    const index = attentionRows.findIndex(row => row.id === openId);
-    openSubmission(attentionRows[(index + 1) % attentionRows.length].id);
-  }
-  function openSubmission(submissionId: string) {
-    if (openId === submissionId) document.getElementById(`assessment-submission-${submissionId}`)?.scrollIntoView?.();
-    setOpenId(submissionId);
+    if (nextAttentionId) openSubmission(nextAttentionId);
   }
   async function finalize() {
     const items: FinalizationItem[] = eligible.slice(0, 50).map(s => ({ submissionId: s.id, expectedInputRevision: s.inputRevision, expectedReviewRevisionId: s.currentReview!.id, expectedReviewHash: s.currentReview!.contentHash, expectedContextRevision: a.contextRevision, expectedPublicationRevision: s.publication?.revision ?? null, identityAcknowledgement: { studentId: s.studentId!, expectedIdentityRevision: s.identityRevision } }));
@@ -283,11 +296,11 @@ function AssessmentDetail({ id, run, busy, uploadingClass, runClassUpload }: {
       <small>Phím tắt: N</small>
       <NextShortcut enabled={attentionRows.length > 0} onNext={openNextAttention} />
     </div>
-    <SubmissionsTable assessment={a} rows={visibleRows} selectedReviewIds={selectedReviewIds} setSelectedReviewIds={setSelectedReviewIds} writable={writable} onOpen={openSubmission} />
+    <SubmissionsTable assessment={a} rows={visibleRows} openId={openId} selectedReviewIds={selectedReviewIds} setSelectedReviewIds={setSelectedReviewIds} writable={writable} onOpen={openSubmission} />
     <AiAgreementPanel assessmentId={id} />
     <AssessmentCostPanel assessmentId={id} />
-    {submissions.data.total > 100 && <div className="assessment-controls"><button disabled={submissionPage === 1} onClick={() => setSubmissionPage(p => p - 1)}>Bài trước</button><span>Trang {submissionPage}</span><button disabled={submissionPage * 100 >= submissions.data.total} onClick={() => setSubmissionPage(p => p + 1)}>Bài tiếp</button></div>}
-    {openId && <SubmissionPanel key={openId} assessment={a} sid={openId} examError={needsExamReview.get(openId)?.code} roster={students} run={run} busy={busy || uploadingClass} />}
+    {submissions.data.total > 100 && <div className="assessment-controls"><button disabled={submissionPage === 1} onClick={() => setSubmissionPage(p => p - 1)}>Trang bài trước</button><span>Trang {submissionPage}</span><button disabled={submissionPage * 100 >= submissions.data.total} onClick={() => setSubmissionPage(p => p + 1)}>Trang bài tiếp</button></div>}
+    {openId && <SubmissionPanel key={openId} assessment={a} sid={openId} orderedIds={visibleRows.map(row => row.id)} nextAttentionId={nextAttentionId} onOpen={openSubmission} examError={needsExamReview.get(openId)?.code} roster={students} run={run} busy={busy || uploadingClass} />}
     {writable && a.capabilities.canFinalize && <button id="assessment-step-publish" disabled={busy || !eligible.length} onClick={() => void run(finalize)}>Chốt {Math.min(eligible.length, 50)} bài đã kiểm tra vào sổ điểm</button>}
     <div className="assessment-controls">
       {canProcess && (['xlsx','pdf'] as const).map(format=><button key={format} disabled={busy} onClick={()=>void run(async()=>{const result=await assessmentApi.requestExport(id,format);setExportId(result.exportId);setDownloadUrl('');})}>Xuất {format==='xlsx'?'Excel':'PDF'} điểm đã công bố</button>)}
@@ -303,9 +316,10 @@ function AssessmentDetail({ id, run, busy, uploadingClass, runClassUpload }: {
     {outcomes.map((o, i) => <p role="status" key={i}>{o}</p>)}
   </section>;
 }
-function SubmissionsTable({ assessment: a, rows, selectedReviewIds, setSelectedReviewIds, writable, onOpen }: {
+function SubmissionsTable({ assessment: a, rows, openId, selectedReviewIds, setSelectedReviewIds, writable, onOpen }: {
   assessment: Assessment;
   rows: AssessmentSubmission[];
+  openId: string;
   selectedReviewIds: Record<string, string>;
   setSelectedReviewIds: (updater: (old: Record<string, string>) => Record<string, string>) => void;
   writable: boolean;
@@ -353,7 +367,7 @@ function SubmissionsTable({ assessment: a, rows, selectedReviewIds, setSelectedR
       <label className="assessment-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Tìm học sinh trong đợt" placeholder="Tìm học sinh theo tên…" value={filter} onChange={e => setFilter(e.target.value)} /></label>
       <span className="assessment-table-hint">Bấm tên cột để sắp xếp</span>
     </div>
-    <div className="assessment-table"><table>
+    <div className="assessment-table"><table aria-label="Danh sách bài học sinh">
       <thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => {
         const sorted = header.column.getIsSorted();
         return <th key={header.id} aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}>
@@ -362,7 +376,7 @@ function SubmissionsTable({ assessment: a, rows, selectedReviewIds, setSelectedR
             : flexRender(header.column.columnDef.header, header.getContext())}
         </th>;
       })}</tr>)}</thead>
-      <tbody>{table.getRowModel().rows.length ? table.getRowModel().rows.map(row => <tr key={row.original.id}>{row.getVisibleCells().map(cell => <td key={cell.column.id}>{cellContent(row.original, cell.column.id)}</td>)}</tr>) : <tr><td colSpan={5} className="assessment-table-empty">Không có bài phù hợp với bộ lọc.</td></tr>}</tbody>
+      <tbody>{table.getRowModel().rows.length ? table.getRowModel().rows.map(row => <tr key={row.original.id} className={openId === row.original.id ? 'is-open' : undefined}>{row.getVisibleCells().map(cell => <td key={cell.column.id}>{cellContent(row.original, cell.column.id)}</td>)}</tr>) : <tr><td colSpan={5} className="assessment-table-empty">Không có bài phù hợp với bộ lọc.</td></tr>}</tbody>
     </table></div>
   </>;
 }
@@ -414,7 +428,7 @@ function ExamPanel({ assessment: a, version, busy, run }: { assessment: Assessme
     {approvalNotice && <p role="status">{approvalNotice}</p>}
   </>;
 }
-function SubmissionPanel({ assessment: a, sid, examError, roster, run, busy }: { assessment: Assessment; sid: string; examError?: string; roster: { id: number; displayName: string }[]; run: (fn: () => Promise<unknown>) => Promise<void>; busy: boolean }) {
+function SubmissionPanel({ assessment: a, sid, orderedIds, nextAttentionId, onOpen, examError, roster, run, busy }: { assessment: Assessment; sid: string; orderedIds: string[]; nextAttentionId?: string; onOpen: (submissionId: string) => void; examError?: string; roster: { id: number; displayName: string }[]; run: (fn: () => Promise<unknown>) => Promise<void>; busy: boolean }) {
   const data = useQuery({ queryKey: ['assessments', a.id, 'submission', sid], queryFn: () => assessmentApi.submission(a.id, sid), refetchInterval: query => { const row = query.state.data; return !row || ['queued', 'running'].includes(row.processingState) || !!row.uploads?.some(asset => asset.state === 'uploading' || asset.state === 'verifying') ? 5000 : false; } });
 
   const opened = !!data.data;
@@ -424,13 +438,24 @@ function SubmissionPanel({ assessment: a, sid, examError, roster, run, busy }: {
   if (data.isError) return <p role="alert">Không tải được nội dung bài. Chưa thể xác nhận kiểm tra.</p>;
   const s = data.data;
   if (!s) return <p>Đang mở bài…</p>;
+  const position = orderedIds.indexOf(sid);
+  const previousId = position > 0 ? orderedIds[position - 1] : '';
+  const nextId = position >= 0 ? (orderedIds[position + 1] ?? '') : (orderedIds[0] ?? '');
   const review = s.currentReview;
   const reviewVersion = a.examVersions?.find(version => version.id === review?.examVersionId);
   const editable = a.capabilities.canReview && !a.archivedAt;
   const canProcess = editable && a.capabilities.canProcess !== false;
   const canAccessEvidence = a.capabilities.canProcess !== false;
   const canWithdraw = (a.capabilities.canReview || a.capabilities.canFinalize) && !a.archivedAt;
-  return <article className="assessment-panel" id={`assessment-submission-${sid}`}><h3>Kiểm tra bài: {s.displayName || 'Chưa xác định học sinh'}</h3>
+  return <article className="assessment-panel" id={`assessment-submission-${sid}`} aria-label={`Bài của ${s.displayName || 'học sinh chưa xác định'}`}>
+    <nav className="assessment-submission-nav" aria-label="Chuyển bài học sinh">
+      <button type="button" disabled={busy || !previousId} onClick={() => previousId && onOpen(previousId)}>Bài trước</button>
+      <span className="assessment-submission-position" aria-live="polite">{position >= 0 ? `Bài ${position + 1}/${orderedIds.length}` : 'Bài ngoài danh sách đang lọc'}</span>
+      <button type="button" disabled={busy || !nextId} onClick={() => nextId && onOpen(nextId)}>Bài tiếp</button>
+      {nextAttentionId && nextAttentionId !== sid && <button type="button" disabled={busy} onClick={() => onOpen(nextAttentionId)}>Bài cần xem tiếp theo</button>}
+      <button type="button" className="assessment-submission-close" disabled={busy} onClick={() => onOpen('')}>Đóng bài</button>
+    </nav>
+    <h3>Kiểm tra bài: {s.displayName || 'Chưa xác định học sinh'}</h3>
     {editable && <form className="assessment-controls" onSubmit={e => { e.preventDefault(); const id = Number(new FormData(e.currentTarget).get('identity')); void run(() => assessmentApi.identity(a.id, s, id)); }}><label>Xác nhận học sinh<select name="identity" required defaultValue={s.studentId || ''}><option value="">Chọn học sinh trong lớp</option>{roster.map(r => <option value={r.id} key={r.id}>{r.displayName}</option>)}</select></label><button disabled={busy}>Xác nhận danh tính</button></form>}
     {a.capabilities.canProcess && !a.archivedAt && <form className="assessment-controls" onSubmit={e => { e.preventDefault(); const form = e.currentTarget; const files = new FormData(form).getAll('files').filter((file): file is File => file instanceof File && file.size > 0); void run(async () => { for (const file of files) await assessmentApi.upload(a.id, s.id, file); form.reset(); }); }}><label>Bổ sung trang cho đúng bài này<input name="files" type="file" accept="image/jpeg,image/png,application/pdf" multiple required /></label><button disabled={busy}>Tải thêm trang</button></form>}
     {s.uploads?.some(asset => asset.state === 'uploading' || asset.state === 'verifying') && (
