@@ -112,19 +112,22 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Rollup's shared CJS interop helper must live in vendor-react:
+          // when it lands in vendor-charts, vendor-react starts importing
+          // vendor-charts (which imports React from vendor-react) and the
+          // circular chunk import crashes the app on first load.
+          if (id.includes('commonjsHelpers')) return 'vendor-react';
           if (!id.includes('node_modules')) return;
 
           // React core + its full interop closure. Keeping every module React
           // (and react-dom) depends on in the SAME chunk is what prevents the
           // circular-chunk race that crashed `React.memo` on reload. Do NOT
           // move scheduler / use-sync-external-store / react-router away.
-          if (id.includes('/react/') ||
-              id.includes('/react-dom/') ||
-              id.includes('/react-router') ||
-              id.includes('/scheduler/') ||
-              id.includes('/use-sync-external-store/') ||
-              id.includes('/react-hot-toast/') ||
-              id.includes('/goober/')) {
+          // Exact package names under node_modules: a bare `/react/` substring
+          // also matches subpaths like `@radix-ui/utils/dist/react/*`, which
+          // dragged Radix helpers into vendor-react and created a circular
+          // chunk import with vendor-charts (crashed the app on first load).
+          if (/\/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler|use-sync-external-store|react-hot-toast|goober)\//.test(id)) {
             return 'vendor-react';
           }
 

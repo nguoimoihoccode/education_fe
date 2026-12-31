@@ -16,26 +16,74 @@ const fieldLabels: Record<string, string> = {
   scoringPolicy: 'Quy tắc tính điểm', unitsPerCorrect: 'Điểm mỗi mệnh đề đúng',
   unitsByCorrectCount: 'Điểm theo số mệnh đề đúng', blankScoreUnits: 'Điểm bỏ trống',
   carryForwardErrorPolicy: 'Lỗi kéo theo', statements: 'Mệnh đề', ambiguityCodes: 'Dấu hiệu cần kiểm tra',
+  selectedOptionIdLabel: 'Nhãn lựa chọn', confidence: 'Độ tin cậy', reason: 'Lý do', rationale: 'Diễn giải',
+  level: 'Mức', levelsDescription: 'Mô tả mức', criteriaDescription: 'Mô tả tiêu chí',
 };
 const hiddenKeys = new Set(['id', 'runId', 'answerRevisionId', 'sourceRegionIds', 'sourceTokenRefs', 'schemaVersion', 'inputManifest', 'contentHash', 'questionContentHash', 'gradingSpecHash', 'pointScale']);
 const unitKeys = new Set(['maxUnits', 'earnedUnits', 'pointsUnits', 'maxScoreUnits', 'blankScoreUnits', 'unitsPerCorrect']);
 
-export function Content({ value }: { value: unknown }) {
-  if (value === null || value === undefined) return <span className="text-ui-muted-fg">Chưa có dữ liệu</span>;
-  if (Array.isArray(value)) return <ul className="list-disc space-y-1 pl-5">{value.map((v, i) => <li key={i}><Content value={v} /></li>)}</ul>;
-  if (typeof value === 'object') return <dl className="space-y-1 border-l-2 border-ui-border pl-3 text-sm">{Object.entries(value).filter(([key]) => !hiddenKeys.has(key)).map(([k, v]) => (
-    <div key={k} className="grid gap-0.5 sm:grid-cols-[minmax(120px,180px)_1fr]">
-      <dt className="text-xs font-medium text-ui-muted-fg">{fieldLabels[k] || k}</dt>
-      <dd className="whitespace-pre-wrap break-words">
-        {unitKeys.has(k) && typeof v === 'number'
-          ? unitsToPoints(v)
-          : k === 'unitsByCorrectCount' && Array.isArray(v)
-            ? v.map(n => unitsToPoints(Number(n))).join(', ')
-            : <Content value={v} />}
-      </dd>
-    </div>
-  ))}</dl>;
-  return <span>{typeof value === 'string' ? assessmentLabel(value) : String(value)}</span>;
+function scalarText(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  return typeof value === 'string' ? assessmentLabel(value) : String(value);
+}
+
+/**
+ * Renders a grading result / exam document as a readable key-value tree.
+ * Everything is min-w-0 + wrap-anywhere so long rubric text never clips the
+ * narrow review column on desktop or mobile.
+ */
+export function Content({ value, depth = 0 }: { value: unknown; depth?: number }) {
+  if (value === null || value === undefined || value === '') {
+    return <span className="text-ui-muted-fg">Chưa có dữ liệu</span>;
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) return <span className="text-ui-muted-fg">—</span>;
+    const allScalar = value.every(item => item === null || typeof item !== 'object');
+    if (allScalar) return <span className="break-words [overflow-wrap:anywhere]">{value.map(scalarText).join(', ')}</span>;
+    return (
+      <ul className="min-w-0 space-y-2">
+        {value.map((item, index) => (
+          <li key={index} className="min-w-0">
+            {depth > 0
+              ? <div className="min-w-0 rounded-md border border-ui-border bg-ui-muted/30 p-2.5"><Content value={item} depth={depth + 1} /></div>
+              : <Content value={item} depth={depth + 1} />}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).filter(([key]) => !hiddenKeys.has(key));
+    if (!entries.length) return <span className="text-ui-muted-fg">—</span>;
+    return (
+      <dl className="min-w-0 space-y-1.5 text-sm">
+        {entries.map(([key, raw]) => {
+          const label = fieldLabels[key] || key;
+          const complex = raw !== null && typeof raw === 'object';
+          const display = unitKeys.has(key) && typeof raw === 'number'
+            ? String(unitsToPoints(raw))
+            : key === 'unitsByCorrectCount' && Array.isArray(raw)
+              ? raw.map(n => unitsToPoints(Number(n))).join(', ')
+              : raw;
+          if (complex) {
+            return (
+              <div key={key} className="min-w-0 space-y-1 pt-0.5">
+                <dt className="text-xs font-medium uppercase tracking-wide text-ui-muted-fg">{label}</dt>
+                <dd className="min-w-0"><Content value={display} depth={depth + 1} /></dd>
+              </div>
+            );
+          }
+          return (
+            <div key={key} className="grid min-w-0 grid-cols-[minmax(84px,112px)_minmax(0,1fr)] gap-x-3">
+              <dt className="pt-0.5 text-xs font-medium text-ui-muted-fg">{label}</dt>
+              <dd className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{scalarText(display)}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    );
+  }
+  return <span className="break-words [overflow-wrap:anywhere]">{scalarText(value)}</span>;
 }
 
 /** Native select styled with the ui-* tokens (reliable in forms and tests). */
