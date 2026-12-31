@@ -120,8 +120,7 @@ export default function PrincipalDashboard() {
 
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-100 sm:px-6 lg:px-8">
-      <div className="pointer-events-none fixed inset-0 -z-0 bg-[radial-gradient(circle_at_top_left,rgba(34,211,238,0.16),transparent_32%),radial-gradient(circle_at_top_right,rgba(168,85,247,0.14),transparent_30%),linear-gradient(180deg,#020617,#0f172a)]" />
-      <section className="relative z-10 mx-auto max-w-7xl space-y-8">
+      <section className="mx-auto max-w-7xl space-y-8">
         <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-slate-900/70 p-6 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-8">
           <div className="inline-flex items-center gap-2 rounded-full border border-accent-400/20 bg-accent-400/10 px-3 py-1 text-xs font-black uppercase tracking-[0.25em] text-accent-200">
             <SchoolIcon className="h-4 w-4" aria-hidden="true" /> {school.code}

@@ -84,6 +84,7 @@ const HomeworkPage = lazy(() => import('@/pages/teacher/HomeworkPage'));
 const Onboarding = lazy(() => import('@/pages/Onboarding'));
 const DataExportLogs = lazy(() => import('@/pages/DataExportLogs'));
 const ComingSoon = lazy(() => import('@/pages/ComingSoon'));
+const Unauthorized = lazy(() => import('@/pages/Unauthorized'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
 // ============================================
@@ -611,7 +612,7 @@ function App() {
                 element={<ComingSoon />}
               />
               <Route path="/dashboard-landing" element={<DashboardLanding />} />
-              <Route path="/unauthorized" element={<ComingSoon />} />
+              <Route path="/unauthorized" element={<Unauthorized />} />
               <Route path="/" element={<LandingPageNew />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
