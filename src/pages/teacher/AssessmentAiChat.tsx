@@ -111,7 +111,7 @@ export function AssessmentAiChat({ assessmentId, submissionId, busy }: {
           </div>
         )}
 
-        {pending && <p role="status" className="text-xs text-ui-muted-fg">AI đang xem kết quả chấm của bài…</p>}
+        {pending && <p role="status" className="text-xs text-ui-muted-fg">AI đang xem kết quả chấm của bài… (câu trả lời có thể mất tới khoảng 1 phút)</p>}
         {error && <p role="alert" className="text-sm text-ui-destructive">{error}</p>}
 
         <form className="space-y-2" onSubmit={onSubmit}>

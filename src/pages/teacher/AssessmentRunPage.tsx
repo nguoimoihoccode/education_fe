@@ -28,7 +28,7 @@ import { canFinalizeReview } from './assessmentReview';
 import { assessmentSteps, type AssessmentStep } from './assessmentSteps';
 import { nextAttentionAfter, useAssessmentRun } from './assessmentRunData';
 import { AssessmentShortcuts, NativeSelect, StatCard } from './assessmentShared';
-import { examAttention, message } from './assessmentMessages';
+import { examAttention, exportErrorMessage, message } from './assessmentMessages';
 
 type RunAction = (action: () => Promise<unknown>, setPending?: (pending: boolean) => void) => Promise<void>;
 
@@ -48,6 +48,7 @@ function AssessmentRunView({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [tab, setTab] = useState('');
   const [exportId, setExportId] = useState('');
+  const [exportFormat, setExportFormat] = useState<'xlsx' | 'pdf'>('xlsx');
   const [downloadUrl, setDownloadUrl] = usePrivateArtifactUrl();
   const [selectedReviewIds, setSelectedReviewIds] = useState<Record<string, string>>({});
   const [outcomes, setOutcomes] = useState<string[]>([]);
@@ -83,6 +84,11 @@ function AssessmentRunView({ id }: { id: string }) {
   }
 
   const eligible = rows.filter(s => canFinalizeReview(s) && selectedReviewIds[s.id] === s.currentReview?.id);
+  const publishedCount = rows.filter(row => row.publication?.state === 'active').length;
+  const exportHistory = (a.exports ?? [])
+    .filter(exp => exp.id !== exportId)
+    .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
+    .filter((exp, index, all) => all.findIndex(other => other.format === exp.format) === index);
   const visibleRows = onlyAttention ? attentionRows : rows;
   const nextAttention = nextAttentionAfter(rows, '');
   const steps = assessmentSteps(a, rows);
@@ -325,13 +331,25 @@ function AssessmentRunView({ id }: { id: string }) {
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-2 px-4">
               {canProcess && (['xlsx', 'pdf'] as const).map(format => (
-                <Button key={format} type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run(async () => { const result = await assessmentApi.requestExport(id, format); setExportId(result.exportId); setDownloadUrl(''); })}>
+                <Button key={format} type="button" variant="outline" size="sm" disabled={busy || publishedCount === 0} onClick={() => void run(async () => { setExportFormat(format); const result = await assessmentApi.requestExport(id, format); setExportId(result.exportId); setDownloadUrl(''); })}>
                   Xuất {format === 'xlsx' ? 'Excel' : 'PDF'} điểm đã công bố
                 </Button>
               ))}
-              {exportId && exportStatus.data?.state !== 'completed' && <span role="status" className="text-xs text-ui-muted-fg">Đang chuẩn bị báo cáo…</span>}
+              {canProcess && publishedCount === 0 && (
+                <p className="text-xs text-ui-muted-fg">Chưa có bài nào được chốt vào sổ điểm — hãy chốt bài trước khi xuất báo cáo.</p>
+              )}
+              {exportId && exportStatus.data?.state !== 'completed' && exportStatus.data?.state !== 'failed' && <span role="status" className="text-xs text-ui-muted-fg">Đang chuẩn bị báo cáo…</span>}
+              {exportId && exportStatus.data?.state === 'failed' && (
+                <Alert variant="destructive" role="alert" className="w-full">
+                  <AlertCircle aria-hidden="true" />
+                  <AlertDescription className="flex w-full flex-wrap items-center justify-between gap-2">
+                    <span>Không tạo được báo cáo {exportFormat === 'pdf' ? 'PDF' : 'Excel'}: {exportErrorMessage(exportStatus.data.errorCode)}</span>
+                    <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run(async () => { const result = await assessmentApi.requestExport(id, exportFormat); setExportId(result.exportId); setDownloadUrl(''); })}>Thử lại</Button>
+                  </AlertDescription>
+                </Alert>
+              )}
               {exportStatus.data?.state === 'completed' && <Button type="button" variant="outline" size="sm" onClick={() => void run(async () => setDownloadUrl((await assessmentApi.exportAccess(id, exportId)).url))}>Lấy liên kết tải báo cáo</Button>}
-              {(a.exports ?? []).filter(exp => exp.id !== exportId).map(exp => (
+              {exportHistory.map(exp => (
                 <Button key={exp.id} type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run(async () => setDownloadUrl((await assessmentApi.exportAccess(id, exp.id)).url))}>
                   Lấy liên kết tải {exp.format === 'xlsx' ? 'Excel' : 'PDF'} đã xuất
                 </Button>

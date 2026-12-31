@@ -439,3 +439,93 @@ it('asks the grading AI about the open submission and degrades gracefully when u
   fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
   expect(await screen.findByText('Trợ lý AI chấm bài chưa được bật trên hệ thống này.')).toBeInTheDocument();
 });
+
+it('lets the teacher resolve an answer_not_found flag and correct a true/false statements answer (BUG-QT-09)', async () => {
+  const version = {
+    id: 'v1', examCode: '101', versionNumber: 1, state: 'approved' as const, gradingSpecHash: 'g1',
+    document: { questions: [{ questionKey: 'I.2', kind: 'true_false_group', text: 'Đúng hay sai?', maxUnits: 1000, statements: [{ id: 'a', text: 'Mệnh đề A' }, { id: 'b', text: 'Mệnh đề B' }] }] },
+  };
+  const a = { id: 'a', title: 'Kiểm tra', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 2250, capabilities: { canReview: true, canProcess: true }, examVersions: [version] };
+  const s: AssessmentSubmission = {
+    id: 's1', studentId: 1, displayName: 'Học sinh A', identityState: 'confirmed', identityRevision: 1, inputRevision: 1, processingState: 'complete', uploadReady: true,
+    currentReview: {
+      id: 'r1', examVersionId: 'v1', contentHash: 'h1', earnedUnits: 250, ungradedMaxUnits: 1000,
+      effectiveResults: [{ questionKey: 'I.2', kind: 'true_false_group', maxUnits: 1000, earnedUnits: null }],
+      flags: [{ code: 'answer_not_found', severity: 'blocking', questionKey: 'I.2', message: 'Không thấy câu trả lời Đúng/Sai', resolutionState: 'open' }],
+    },
+    answers: [{ id: 'ans12', questionKey: 'I.2', observationState: 'not_found', content: { statements: {} } }],
+  };
+  vi.mocked(assessmentApi.context).mockResolvedValue({ enabled: true, capabilities: {}, classes: [] });
+  vi.mocked(assessmentApi.list).mockResolvedValue({ items: [a], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.detail).mockResolvedValue(a);
+  vi.mocked(assessmentApi.submissions).mockResolvedValue({ items: [s], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.progress).mockResolvedValue({ counts: {} });
+  vi.mocked(assessmentApi.roster).mockResolvedValue([{ id: 1, displayName: 'Học sinh A' }]);
+  vi.mocked(assessmentApi.submission).mockResolvedValue(s);
+  vi.mocked(assessmentApi.review).mockResolvedValue({} as never);
+  vi.mocked(assessmentApi.correctAnswer).mockResolvedValue({} as never);
+  renderRoutes('/teaching/assessments/a/submissions/s1');
+
+  // The blocking answer_not_found flag now has a confirm-score form.
+  fireEvent.change(await screen.findByLabelText('Điểm sau khi kiểm tra'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Lý do xác nhận'), { target: { value: 'Đã đọc lại ảnh: câu I.2 đúng' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận điểm và xử lý cảnh báo' }));
+  await waitFor(() => expect(assessmentApi.review).toHaveBeenCalledWith(
+    'a', expect.objectContaining({ id: 's1' }),
+    [expect.objectContaining({ questionKey: 'I.2', earnedUnits: 1000 })],
+    [expect.objectContaining({ code: 'answer_not_found', questionKey: 'I.2', action: 'confirm_score' })],
+  ));
+
+  // The true/false correction form reads statement ids from the exam version.
+  fireEvent.click(screen.getAllByText(/Câu I\.2/)[0]);
+  fireEvent.change(await screen.findByLabelText('Mệnh đề a · Mệnh đề A'), { target: { value: 'true' } });
+  fireEvent.change(screen.getByLabelText('Mệnh đề b · Mệnh đề B'), { target: { value: 'false' } });
+  fireEvent.change(screen.getByLabelText('Lý do xác nhận đáp án Đúng/Sai'), { target: { value: 'Đối chiếu ảnh gốc' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sửa đáp án Đúng/Sai và chấm lại' }));
+  await waitFor(() => expect(assessmentApi.correctAnswer).toHaveBeenCalledWith(
+    'a', expect.objectContaining({ id: 's1' }), 'I.2', 'ans12',
+    expect.objectContaining({ statements: { a: true, b: false }, ambiguityCodes: [] }),
+    'Đối chiếu ảnh gốc',
+  ));
+});
+
+it('shows a failed export with its reason and retry, disables export before finalize, and dedupes history (BUG-QT-10)', async () => {
+  const a = {
+    id: 'a', title: 'Kiểm tra', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 1000,
+    capabilities: { canProcess: true, canReview: true }, examVersions: [],
+    exports: [
+      { id: 'exp1', format: 'xlsx', createdAt: '2026-11-15T01:00:00Z', expiresAt: '2099-01-01T00:00:00Z' },
+      { id: 'exp2', format: 'xlsx', createdAt: '2026-11-16T01:00:00Z', expiresAt: '2099-01-01T00:00:00Z' },
+    ],
+  };
+  const unpublished: AssessmentSubmission = { id: 's1', studentId: 1, displayName: 'Học sinh A', identityState: 'confirmed', identityRevision: 1, inputRevision: 1, processingState: 'complete', uploadReady: true, currentReview: { id: 'r1', contentHash: 'h1', earnedUnits: 500, ungradedMaxUnits: 0, effectiveResults: [], flags: [] } };
+  const published: AssessmentSubmission = { ...unpublished, reviewApproved: true, publication: { id: 'pub1', revision: 1, state: 'active' } };
+  vi.mocked(assessmentApi.context).mockResolvedValue({ enabled: true, capabilities: {}, classes: [] });
+  vi.mocked(assessmentApi.list).mockResolvedValue({ items: [a], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.detail).mockResolvedValue(a);
+  vi.mocked(assessmentApi.progress).mockResolvedValue({ counts: {} });
+  vi.mocked(assessmentApi.roster).mockResolvedValue([{ id: 1, displayName: 'Học sinh A' }]);
+
+  vi.mocked(assessmentApi.submissions).mockResolvedValue({ items: [unpublished], total: 1, page: 1, limit: 100 });
+  const { unmount } = renderRoutes('/teaching/assessments/a');
+  await openTab(/Bài học sinh/);
+  expect(await screen.findByRole('button', { name: 'Xuất Excel điểm đã công bố' })).toBeDisabled();
+  expect(screen.getByText(/Chưa có bài nào được chốt vào sổ điểm/)).toBeInTheDocument();
+  unmount();
+  cleanup();
+
+  vi.mocked(assessmentApi.submissions).mockResolvedValue({ items: [published], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.requestExport).mockResolvedValue({ exportId: 'exp3', jobId: 'j3' });
+  vi.mocked(assessmentApi.exportStatus).mockResolvedValue({ state: 'failed', errorCode: 'pdf_font_unavailable' });
+  renderRoutes('/teaching/assessments/a');
+  await openTab(/Bài học sinh/);
+  expect(await screen.findAllByRole('button', { name: 'Lấy liên kết tải Excel đã xuất' })).toHaveLength(1);
+  const pdfButton = screen.getByRole('button', { name: 'Xuất PDF điểm đã công bố' });
+  expect(pdfButton).toBeEnabled();
+  fireEvent.click(pdfButton);
+  expect(await screen.findByText(/Không tạo được báo cáo PDF: máy chủ thiếu font chữ để tạo PDF\./)).toBeInTheDocument();
+  expect(screen.queryByText('Đang chuẩn bị báo cáo…')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+  await waitFor(() => expect(assessmentApi.requestExport).toHaveBeenCalledTimes(2));
+  expect(assessmentApi.requestExport).toHaveBeenLastCalledWith('a', 'pdf');
+});

@@ -53,7 +53,7 @@ function SectionCard({ icon, title, children, tone }: { icon: ReactNode; title: 
   );
 }
 
-const flagScoreCodes = ['grading_disagreement', 'insufficient_evidence', 'low_confidence', 'short_answer_unclear', 'unreadable_evidence'];
+const flagScoreCodes = ['grading_disagreement', 'insufficient_evidence', 'low_confidence', 'short_answer_unclear', 'unreadable_evidence', 'answer_not_found'];
 
 export function SubmissionReviewPanel({ assessment: a, submission: s, roster, examError, run, busy }: {
   assessment: Assessment;
@@ -291,6 +291,49 @@ export function SubmissionReviewPanel({ assessment: a, submission: s, roster, ex
                   <Button disabled={busy}>Lưu và xử lý lại câu</Button>
                 </form>
               )}
+              {canProcess && (() => {
+                const content = (typeof answer.content === 'object' && answer.content !== null ? answer.content : {}) as Record<string, unknown>;
+                const docQuestions = (reviewVersion?.document.questions ?? []) as { questionKey?: string; kind?: string; statements?: { id: string; text?: string }[] }[];
+                const docQuestion = docQuestions.find(q => q.questionKey === answer.questionKey);
+                const contentStatements = (content.statements && typeof content.statements === 'object' ? content.statements : {}) as Record<string, unknown>;
+                const isTrueFalse = docQuestion?.kind === 'true_false_group' || 'statements' in content;
+                if (!isTrueFalse) return null;
+                const statements = docQuestion?.statements?.length
+                  ? docQuestion.statements
+                  : Object.keys(contentStatements).map(id => ({ id, text: undefined as string | undefined }));
+                if (!statements.length) return null;
+                const currentValue = (id: string) => {
+                  const value = contentStatements[id];
+                  return value === true || value === 'true' ? 'true' : value === false || value === 'false' ? 'false' : '';
+                };
+                return (
+                  <form
+                    className="space-y-2"
+                    onSubmit={e => {
+                      e.preventDefault();
+                      const form = new FormData(e.currentTarget);
+                      const statementsValue: Record<string, boolean> = {};
+                      for (const statement of statements) statementsValue[statement.id] = String(form.get(`stmt-${statement.id}`)) === 'true';
+                      void run(() => assessmentApi.correctAnswer(a.id, s, answer.questionKey, answer.id, { ...content, statements: statementsValue, ambiguityCodes: [] }, String(form.get('reason'))));
+                    }}
+                  >
+                    <p className="text-xs text-ui-muted-fg">Bài đọc chưa ra đáp án Đúng/Sai. Chọn kết quả đọc được cho từng mệnh đề rồi chấm lại câu.</p>
+                    {statements.map(statement => (
+                      <Field key={statement.id} id={`answer-statement-${answer.id}-${statement.id}`} label={`Mệnh đề ${statement.id}${statement.text ? ` · ${statement.text}` : ''}`}>
+                        <NativeSelect id={`answer-statement-${answer.id}-${statement.id}`} name={`stmt-${statement.id}`} defaultValue={currentValue(statement.id)} required>
+                          <option value="">Chọn Đúng/Sai</option>
+                          <option value="true">Đúng</option>
+                          <option value="false">Sai</option>
+                        </NativeSelect>
+                      </Field>
+                    ))}
+                    <Field id={`answer-statements-reason-${answer.id}`} label="Lý do xác nhận đáp án Đúng/Sai">
+                      <Input id={`answer-statements-reason-${answer.id}`} name="reason" required />
+                    </Field>
+                    <Button disabled={busy}>Sửa đáp án Đúng/Sai và chấm lại</Button>
+                  </form>
+                );
+              })()}
             </div>
           </details>
         )) : <p className="text-ui-muted-fg">Chưa đọc được câu trả lời nào.</p>}

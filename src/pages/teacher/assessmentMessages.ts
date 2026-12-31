@@ -4,6 +4,14 @@ export const examAttention: Record<string, string> = {
   exam_import_pending: 'Bài đang chờ nhập và duyệt đáp án Word của mã đề này.',
 };
 
+/** Vietnamese reason for a failed export job (`exportStatus.errorCode`). */
+export function exportErrorMessage(code?: string | null): string {
+  if (code === 'pdf_font_unavailable') return 'máy chủ thiếu font chữ để tạo PDF.';
+  if (code === 'export_expired') return 'yêu cầu xuất đã hết hạn.';
+  if (code === 'export_not_found') return 'không tìm thấy yêu cầu xuất.';
+  return 'dịch vụ xuất báo cáo gặp lỗi.';
+}
+
 export function message(error: unknown) {
   const response = (error as { response?: { data?: { message?: string | string[]; error?: string } } })?.response;
   const code = response?.data?.error;
