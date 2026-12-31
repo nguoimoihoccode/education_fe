@@ -53,7 +53,7 @@ function SectionCard({ icon, title, children, tone }: { icon: ReactNode; title: 
   );
 }
 
-const flagScoreCodes = ['grading_disagreement', 'insufficient_evidence', 'low_confidence', 'short_answer_unclear', 'unreadable_evidence', 'answer_not_found'];
+const flagScoreCodes = ['grading_disagreement', 'insufficient_evidence', 'low_confidence', 'short_answer_unclear', 'unreadable_evidence', 'answer_not_found', 'answer_unreadable', 'choice_ambiguous'];
 
 export function SubmissionReviewPanel({ assessment: a, submission: s, roster, examError, run, busy }: {
   assessment: Assessment;

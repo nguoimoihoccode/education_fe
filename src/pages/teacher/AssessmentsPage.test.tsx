@@ -489,6 +489,89 @@ it('lets the teacher resolve an answer_not_found flag and correct a true/false s
   ));
 });
 
+it('offers confirm-score and answer corrections for answer_unreadable and choice_ambiguous flags (BUG-QT-12)', async () => {
+  const version = {
+    id: 'v1', examCode: '101', versionNumber: 1, state: 'approved' as const, gradingSpecHash: 'g1',
+    document: { questions: [
+      { questionKey: 'I.1', kind: 'single_choice', text: 'Chọn một đáp án', maxUnits: 250, options: [{ id: 'A' }, { id: 'B' }] },
+      { questionKey: 'I.2', kind: 'true_false_group', text: 'Đúng hay sai?', maxUnits: 1000, statements: [{ id: 'a', text: 'Mệnh đề A' }, { id: 'b', text: 'Mệnh đề B' }] },
+    ] },
+  };
+  const a = { id: 'a', title: 'Kiểm tra', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 1250, capabilities: { canReview: true, canProcess: true }, examVersions: [version] };
+  const s: AssessmentSubmission = {
+    id: 's1', studentId: 1, displayName: 'Học sinh A', identityState: 'confirmed', identityRevision: 1, inputRevision: 1, processingState: 'complete', uploadReady: true,
+    currentReview: {
+      id: 'r1', examVersionId: 'v1', contentHash: 'h1', earnedUnits: 0, ungradedMaxUnits: 1250,
+      effectiveResults: [
+        { questionKey: 'I.1', kind: 'single_choice', maxUnits: 250, earnedUnits: null },
+        { questionKey: 'I.2', kind: 'true_false_group', maxUnits: 1000, earnedUnits: null },
+      ],
+      flags: [
+        { code: 'choice_ambiguous', severity: 'blocking', questionKey: 'I.1', message: 'Chưa xác định được lựa chọn cuối cùng.', resolutionState: 'open' },
+        { code: 'answer_unreadable', severity: 'blocking', questionKey: 'I.2', message: 'Chưa đọc rõ phần trả lời; cần đối chiếu ảnh.', resolutionState: 'open' },
+      ],
+    },
+    answers: [
+      { id: 'ans11', questionKey: 'I.1', observationState: 'readable', content: { selectedOptionId: null, ambiguityCodes: ['multiple_choices'] } },
+      { id: 'ans12', questionKey: 'I.2', observationState: 'unreadable', content: { text: '', statements: {} } },
+    ],
+  };
+  vi.mocked(assessmentApi.context).mockResolvedValue({ enabled: true, capabilities: {}, classes: [] });
+  vi.mocked(assessmentApi.list).mockResolvedValue({ items: [a], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.detail).mockResolvedValue(a);
+  vi.mocked(assessmentApi.submissions).mockResolvedValue({ items: [s], total: 1, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.progress).mockResolvedValue({ counts: {} });
+  vi.mocked(assessmentApi.roster).mockResolvedValue([{ id: 1, displayName: 'Học sinh A' }]);
+  vi.mocked(assessmentApi.submission).mockResolvedValue(s);
+  vi.mocked(assessmentApi.review).mockResolvedValue({} as never);
+  vi.mocked(assessmentApi.correctAnswer).mockResolvedValue({} as never);
+  renderRoutes('/teaching/assessments/a/submissions/s1');
+
+  // Both blocking worker flags get their own confirm-score form.
+  const scoreInputs = await screen.findAllByLabelText('Điểm sau khi kiểm tra');
+  expect(scoreInputs).toHaveLength(2);
+  const reasons = screen.getAllByLabelText('Lý do xác nhận');
+  const confirmButtons = screen.getAllByRole('button', { name: 'Xác nhận điểm và xử lý cảnh báo' });
+  fireEvent.change(scoreInputs[0], { target: { value: '0.25' } });
+  fireEvent.change(reasons[0], { target: { value: 'Đối chiếu ảnh: học sinh chọn A' } });
+  fireEvent.click(confirmButtons[0]);
+  await waitFor(() => expect(assessmentApi.review).toHaveBeenCalledWith(
+    'a', expect.objectContaining({ id: 's1' }),
+    [expect.objectContaining({ questionKey: 'I.1', earnedUnits: 250 })],
+    [expect.objectContaining({ code: 'choice_ambiguous', questionKey: 'I.1', action: 'confirm_score' })],
+  ));
+  fireEvent.change(scoreInputs[1], { target: { value: '1' } });
+  fireEvent.change(reasons[1], { target: { value: 'Đã đọc lại ảnh: câu I.2 đúng' } });
+  fireEvent.click(confirmButtons[1]);
+  await waitFor(() => expect(assessmentApi.review).toHaveBeenCalledWith(
+    'a', expect.objectContaining({ id: 's1' }),
+    [expect.objectContaining({ questionKey: 'I.2', earnedUnits: 1000 })],
+    [expect.objectContaining({ code: 'answer_unreadable', questionKey: 'I.2', action: 'confirm_score' })],
+  ));
+
+  // «Câu trả lời đã đọc» covers both answer shapes emitted by the worker.
+  fireEvent.click(screen.getAllByText(/Câu I\.1/)[0]);
+  fireEvent.change(await screen.findByLabelText('Lựa chọn cuối cùng đã đọc'), { target: { value: 'A' } });
+  fireEvent.change(screen.getByLabelText('Lý do xác nhận lựa chọn'), { target: { value: 'Chỉ có một lựa chọn A' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sửa lựa chọn và chấm lại' }));
+  await waitFor(() => expect(assessmentApi.correctAnswer).toHaveBeenCalledWith(
+    'a', expect.objectContaining({ id: 's1' }), 'I.1', 'ans11',
+    expect.objectContaining({ selectedOptionId: 'A', ambiguityCodes: [] }),
+    'Chỉ có một lựa chọn A',
+  ));
+
+  fireEvent.click(screen.getAllByText(/Câu I\.2/)[0]);
+  fireEvent.change(await screen.findByLabelText('Mệnh đề a · Mệnh đề A'), { target: { value: 'true' } });
+  fireEvent.change(screen.getByLabelText('Mệnh đề b · Mệnh đề B'), { target: { value: 'false' } });
+  fireEvent.change(screen.getByLabelText('Lý do xác nhận đáp án Đúng/Sai'), { target: { value: 'Đối chiếu ảnh gốc' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sửa đáp án Đúng/Sai và chấm lại' }));
+  await waitFor(() => expect(assessmentApi.correctAnswer).toHaveBeenCalledWith(
+    'a', expect.objectContaining({ id: 's1' }), 'I.2', 'ans12',
+    expect.objectContaining({ statements: { a: true, b: false }, ambiguityCodes: [] }),
+    'Đối chiếu ảnh gốc',
+  ));
+});
+
 it('shows a failed export with its reason and retry, disables export before finalize, and dedupes history (BUG-QT-10)', async () => {
   const a = {
     id: 'a', title: 'Kiểm tra', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 1000,
