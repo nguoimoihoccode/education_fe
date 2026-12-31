@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { assessmentApi } from '@/api/assessment.api';
+import { Button } from '@/components/ui/shadcn';
 
 const guideTypes = ['application/pdf', 'image/jpeg', 'image/png'];
 const limitFor = (file: File) => (file.type === 'application/pdf' ? 50 : 20) * 1024 * 1024;
@@ -38,10 +39,11 @@ export function MarkingGuideUpload({ assessmentId, wait = 2500 }: { assessmentId
       setPhase('');
     }
   }
-  return <details className="assessment-panel">
-    <summary>Không có file Word? Tải hướng dẫn chấm dạng PDF hoặc ảnh</summary>
-    <p>Hệ thống sẽ dựng đáp án nháp từ trang đề có trong bài làm và hướng dẫn chấm này khi bạn bấm "Bắt đầu xử lý". Đáp án nháp luôn chờ bạn duyệt trước khi chấm.</p>
-    <form className="assessment-controls" onSubmit={event => {
+  return <details className="rounded-lg border border-ui-border bg-ui-card px-4 py-3">
+    <summary className="cursor-pointer text-sm font-medium">Không có file Word? Tải hướng dẫn chấm dạng PDF hoặc ảnh</summary>
+    <div className="mt-2 space-y-2 text-sm">
+    <p className="text-ui-muted-fg">Hệ thống sẽ dựng đáp án nháp từ trang đề có trong bài làm và hướng dẫn chấm này khi bạn bấm "Bắt đầu xử lý". Đáp án nháp luôn chờ bạn duyệt trước khi chấm.</p>
+    <form className="flex flex-wrap items-end gap-3" onSubmit={event => {
       event.preventDefault();
       const files = Array.from(input.current?.files ?? []).filter(file => file.size > 0);
       const bad = files.find(file => !guideTypes.includes(file.type) || file.size > limitFor(file));
@@ -49,11 +51,12 @@ export function MarkingGuideUpload({ assessmentId, wait = 2500 }: { assessmentId
       else if (bad) setError(`${bad.name}: chỉ nhận PDF tối đa 50 MB hoặc ảnh JPEG/PNG tối đa 20 MB.`);
       else { void upload(files); if (input.current) input.current.value = ''; }
     }}>
-      <label>Hướng dẫn chấm (PDF, JPEG hoặc PNG)<input ref={input} name="guide" type="file" multiple accept={guideTypes.join(',')} disabled={!!phase} /></label>
-      <button disabled={!!phase}>Tải hướng dẫn chấm</button>
+      <label className="flex min-w-56 flex-1 flex-col gap-1.5 text-xs font-medium text-ui-muted-fg">Hướng dẫn chấm (PDF, JPEG hoặc PNG)<input ref={input} name="guide" type="file" multiple accept={guideTypes.join(',')} disabled={!!phase} className="block w-full text-sm text-ui-muted-fg file:mr-3 file:rounded-md file:border file:border-ui-border file:bg-ui-secondary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ui-fg disabled:opacity-50" /></label>
+      <Button disabled={!!phase}>Tải hướng dẫn chấm</Button>
     </form>
-    {phase && <p role="status">{phase}</p>}
+    {phase && <p role="status" className="text-ui-muted-fg">{phase}</p>}
     {!!done && !phase && <p role="status">Đã nhận {done} file hướng dẫn chấm.</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="text-ui-destructive">{error}</p>}
+    </div>
   </details>;
 }

@@ -17,6 +17,30 @@ export default {
     },
     extend: {
       colors: {
+        // Namespaced shadcn/ui-style tokens (`ui-*`) backed by the `--ui-*`
+        // CSS vars in index.css. Kept apart from `primary`/`secondary`/`accent`
+        // below, which carry the app's own palettes.
+        ui: {
+          bg: 'rgb(var(--ui-bg) / <alpha-value>)',
+          fg: 'rgb(var(--ui-fg) / <alpha-value>)',
+          card: 'rgb(var(--ui-card) / <alpha-value>)',
+          'card-fg': 'rgb(var(--ui-card-fg) / <alpha-value>)',
+          popover: 'rgb(var(--ui-popover) / <alpha-value>)',
+          'popover-fg': 'rgb(var(--ui-popover-fg) / <alpha-value>)',
+          muted: 'rgb(var(--ui-muted) / <alpha-value>)',
+          'muted-fg': 'rgb(var(--ui-muted-fg) / <alpha-value>)',
+          border: 'rgb(var(--ui-border) / <alpha-value>)',
+          input: 'rgb(var(--ui-input) / <alpha-value>)',
+          ring: 'rgb(var(--ui-ring) / <alpha-value>)',
+          primary: 'rgb(var(--ui-primary) / <alpha-value>)',
+          'primary-fg': 'rgb(var(--ui-primary-fg) / <alpha-value>)',
+          secondary: 'rgb(var(--ui-secondary) / <alpha-value>)',
+          'secondary-fg': 'rgb(var(--ui-secondary-fg) / <alpha-value>)',
+          accent: 'rgb(var(--ui-accent) / <alpha-value>)',
+          'accent-fg': 'rgb(var(--ui-accent-fg) / <alpha-value>)',
+          destructive: 'rgb(var(--ui-destructive) / <alpha-value>)',
+          'destructive-fg': 'rgb(var(--ui-destructive-fg) / <alpha-value>)',
+        },
         // Neutral scale driven by CSS vars (same mechanism as `accent` below) so
         // the light theme can invert it. The values at `:root` in index.css are
         // byte-identical to Tailwind's defaults, so dark mode renders exactly as

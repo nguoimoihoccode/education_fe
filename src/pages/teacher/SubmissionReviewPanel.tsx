@@ -1,0 +1,397 @@
+import { useState, type ReactNode } from 'react';
+import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import { assessmentApi } from '@/api/assessment.api';
+import type { Assessment, AssessmentSubmission, ExamVersion } from '@/types/assessment.types';
+import { Alert, AlertDescription, Badge, Button, Card, CardContent, CardHeader, CardTitle, Label, Textarea } from '@/components/ui/shadcn';
+import { ExternalTextReview } from './ExternalTextReview';
+import { Content, EvidenceLink, NativeSelect } from './assessmentShared';
+import { examAttention } from './assessmentMessages';
+import { assessmentLabel, pointsToUnits, unitsToPoints } from './assessmentScores';
+import { canApproveReview, proposedUnits } from './assessmentReview';
+
+const inputClass = 'h-9 w-full rounded-md border border-ui-input bg-ui-bg px-2.5 text-sm text-ui-fg outline-none focus-visible:ring-2 focus-visible:ring-ui-ring/50';
+
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="rounded-lg border border-ui-border bg-ui-card px-4 py-3">
+      <summary className="cursor-pointer text-sm font-medium">{title}</summary>
+      <div className="mt-2 space-y-2 text-sm">{children}</div>
+    </details>
+  );
+}
+
+function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+const flagScoreCodes = ['grading_disagreement', 'insufficient_evidence', 'low_confidence', 'short_answer_unclear', 'unreadable_evidence'];
+
+export function SubmissionReviewPanel({ assessment: a, submission: s, roster, examError, run, busy }: {
+  assessment: Assessment;
+  submission: AssessmentSubmission;
+  roster: { id: number; displayName: string }[];
+  examError?: string;
+  run: (fn: () => Promise<unknown>) => Promise<void>;
+  busy: boolean;
+}) {
+  const review = s.currentReview;
+  const reviewVersion = a.examVersions?.find(version => version.id === review?.examVersionId);
+  const editable = !!a.capabilities.canReview && !a.archivedAt;
+  const canProcess = editable && a.capabilities.canProcess !== false;
+  const canWithdraw = (a.capabilities.canReview || a.capabilities.canFinalize) && !a.archivedAt;
+  const pendingUploads = (s.uploads ?? []).filter(asset => asset.state === 'uploading' || asset.state === 'verifying');
+  const approvedVersions = a.examVersions?.filter(version => version.state === 'approved') ?? [];
+
+  return (
+    <div className="space-y-3">
+      <Card className="gap-3 py-4">
+        <CardHeader className="flex flex-row items-start justify-between gap-2">
+          <CardTitle className="text-base">Kết quả đề xuất</CardTitle>
+          {review && (
+            <Badge variant={s.publication?.state === 'active' ? 'success' : s.reviewApproved ? 'default' : 'secondary'}>
+              {s.publication?.state === 'active' ? 'Đã ghi sổ điểm' : s.reviewApproved ? 'Đã duyệt' : 'Chờ duyệt'}
+            </Badge>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          {review ? (
+            <>
+              <p className="text-base font-semibold">
+                {review.earnedUnits == null ? 'Chưa có điểm' : `${unitsToPoints(review.earnedUnits)}/${unitsToPoints(a.maxScoreUnits)} điểm`}
+              </p>
+              <Content value={review.effectiveResults} />
+              {review.flags.map((f, i) => (
+                <p key={i} role={f.severity === 'blocking' ? 'alert' : undefined} className={f.severity === 'blocking' ? 'text-ui-destructive' : 'text-ui-muted-fg'}>
+                  {f.severity === 'blocking' ? 'Cần xử lý' : 'Lưu ý'} {f.questionKey || ''}: {f.message} ({assessmentLabel(f.resolutionState || 'open')})
+                </p>
+              ))}
+              {review.ungradedMaxUnits > 0 && <p className="text-ui-muted-fg">Chưa đánh giá {unitsToPoints(review.ungradedMaxUnits)} điểm. Không quy phần thiếu thành 0.</p>}
+            </>
+          ) : <p className="text-ui-muted-fg">Chưa có bản đánh giá để duyệt.</p>}
+          {s.reviewApproved && <p className="flex items-center gap-1.5 text-sm text-ui-fg"><CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" />Đã duyệt bản hiện tại</p>}
+          {editable && review && !s.reviewApproved && (
+            <Button disabled={busy || !canApproveReview(s)} onClick={() => void run(() => assessmentApi.approveReview(a.id, s, a.contextRevision))}>
+              Xác nhận đã kiểm tra và duyệt bài này
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      {editable && review?.flags.filter(f => flagScoreCodes.includes(f.code) && f.resolutionState !== 'resolved' && f.questionKey).map(f => (
+        <Card key={`${f.code}:${f.questionKey}`} className="gap-3 border-ui-warning/50 py-4">
+          <CardHeader><CardTitle className="flex items-start gap-2 text-sm"><ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" /><span>Kiểm tra bằng chứng và xác nhận điểm câu {f.questionKey}: {f.message}</span></CardTitle></CardHeader>
+          <CardContent>
+            <form
+              className="space-y-2"
+              onSubmit={e => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                const reason = String(form.get('reason'));
+                void run(() => assessmentApi.review(a.id, s, [{ questionKey: f.questionKey!, earnedUnits: pointsToUnits(Number(form.get('score'))), reason }], [{ code: f.code, questionKey: f.questionKey!, action: 'confirm_score', reason }]));
+              }}
+            >
+              <Field id={`flag-score-${f.code}-${f.questionKey}`} label="Điểm sau khi kiểm tra">
+                <input id={`flag-score-${f.code}-${f.questionKey}`} name="score" type="number" min="0" max={unitsToPoints(a.maxScoreUnits)} step="0.001" required className={inputClass} />
+              </Field>
+              <Field id={`flag-reason-${f.code}-${f.questionKey}`} label="Lý do xác nhận">
+                <input id={`flag-reason-${f.code}-${f.questionKey}`} name="reason" required className={inputClass} />
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                {proposedUnits(review, f.questionKey!) !== null && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      const reason = 'Giáo viên đã kiểm tra bằng chứng và đồng ý điểm AI đề xuất.';
+                      void run(() => assessmentApi.review(a.id, s, [{ questionKey: f.questionKey!, earnedUnits: proposedUnits(review, f.questionKey!)!, reason }], [{ code: f.code, questionKey: f.questionKey!, action: 'confirm_score', reason }]));
+                    }}
+                  >Đồng ý điểm AI đề xuất ({unitsToPoints(proposedUnits(review, f.questionKey!)!)} điểm)</Button>
+                )}
+                <Button disabled={busy}>Xác nhận điểm và xử lý cảnh báo</Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ))}
+
+      {editable && review?.flags.filter(f => f.code === 'drawing_review_required' && f.resolutionState !== 'resolved' && f.questionKey).map(f => (
+        <Card key={f.questionKey} className="gap-3 py-4">
+          <CardHeader><CardTitle className="text-sm">Giáo viên cần kiểm tra trực tiếp hình câu {f.questionKey} và cho điểm theo rubric.</CardTitle></CardHeader>
+          <CardContent>
+            <form
+              className="space-y-2"
+              onSubmit={e => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                const reason = String(form.get('reason'));
+                void run(() => assessmentApi.review(a.id, s, [{ questionKey: f.questionKey!, earnedUnits: pointsToUnits(Number(form.get('score'))), reason }], [{ code: 'drawing_review_required', questionKey: f.questionKey!, action: 'confirm_drawing', reason }]));
+              }}
+            >
+              <Field id={`drawing-score-${f.questionKey}`} label="Điểm hình đã kiểm tra">
+                <input id={`drawing-score-${f.questionKey}`} name="score" type="number" min="0" max={unitsToPoints(a.maxScoreUnits)} step="0.001" required className={inputClass} />
+              </Field>
+              <Field id={`drawing-reason-${f.questionKey}`} label="Nhận xét kiểm tra hình">
+                <input id={`drawing-reason-${f.questionKey}`} name="reason" required className={inputClass} />
+              </Field>
+              <Button disabled={busy}>Xác nhận hình và lưu điểm</Button>
+            </form>
+          </CardContent>
+        </Card>
+      ))}
+
+      {editable && (
+        <Card className="gap-3 py-4">
+          <CardHeader><CardTitle className="text-sm">Học sinh của bài</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={e => { e.preventDefault(); const id = Number(new FormData(e.currentTarget).get('identity')); void run(() => assessmentApi.identity(a.id, s, id)); }}
+            >
+              <div className="min-w-48 flex-1 space-y-1.5">
+                <Label htmlFor="assessment-identity">Xác nhận học sinh</Label>
+                <NativeSelect id="assessment-identity" name="identity" required defaultValue={s.studentId || ''}>
+                  <option value="">Chọn học sinh trong lớp</option>
+                  {roster.map(r => <option value={r.id} key={r.id}>{r.displayName}</option>)}
+                </NativeSelect>
+              </div>
+              <Button disabled={busy}>Xác nhận danh tính</Button>
+            </form>
+            <p className="text-xs text-ui-muted-fg">Trạng thái danh tính: {assessmentLabel(s.identityState)}</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {editable && review && (
+        <Fold title="Điều chỉnh điểm theo câu">
+          <form
+            className="space-y-2"
+            onSubmit={e => {
+              e.preventDefault();
+              const form = new FormData(e.currentTarget);
+              void run(() => assessmentApi.review(a.id, s, [{ questionKey: String(form.get('question')), earnedUnits: pointsToUnits(Number(form.get('score'))), reason: String(form.get('reason')) }]));
+            }}
+          >
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Field id="assessment-adjust-question" label="Câu cần sửa điểm">
+                <input id="assessment-adjust-question" name="question" pattern="[A-Za-z0-9_.-]+" required className={inputClass} />
+              </Field>
+              <Field id="assessment-adjust-score" label="Điểm điều chỉnh">
+                <input id="assessment-adjust-score" name="score" type="number" min="0" max={unitsToPoints(a.maxScoreUnits)} step="0.001" required className={inputClass} />
+              </Field>
+            </div>
+            <Field id="assessment-adjust-reason" label="Lý do điều chỉnh">
+              <input id="assessment-adjust-reason" name="reason" required className={inputClass} />
+            </Field>
+            <Button disabled={busy}>Lưu điều chỉnh điểm</Button>
+          </form>
+        </Fold>
+      )}
+
+      <Fold title="Câu trả lời đã đọc">
+        {s.answers?.length ? s.answers.map(answer => (
+          <details key={answer.id} className="rounded-md border border-ui-border bg-ui-bg px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium">Câu {answer.questionKey} — {answer.observationState}</summary>
+            <div className="mt-2 space-y-2">
+              <Content value={answer.content} />
+              {canProcess && typeof answer.content === 'object' && answer.content !== null && 'selectedOptionId' in answer.content && (
+                <form
+                  className="space-y-2"
+                  onSubmit={e => {
+                    e.preventDefault();
+                    const form = new FormData(e.currentTarget);
+                    void run(() => assessmentApi.correctAnswer(a.id, s, answer.questionKey, answer.id, { ...answer.content as object, selectedOptionId: String(form.get('option')), ambiguityCodes: [] }, String(form.get('reason'))));
+                  }}
+                >
+                  <Field id={`answer-option-${answer.id}`} label="Lựa chọn cuối cùng đã đọc">
+                    <input id={`answer-option-${answer.id}`} name="option" defaultValue={String((answer.content as { selectedOptionId: unknown }).selectedOptionId || '')} required className={inputClass} />
+                  </Field>
+                  <Field id={`answer-option-reason-${answer.id}`} label="Lý do xác nhận lựa chọn">
+                    <input id={`answer-option-reason-${answer.id}`} name="reason" required className={inputClass} />
+                  </Field>
+                  <Button disabled={busy}>Sửa lựa chọn và chấm lại</Button>
+                </form>
+              )}
+              {canProcess && typeof answer.content === 'object' && answer.content !== null && 'text' in answer.content && (
+                <form
+                  className="space-y-2"
+                  onSubmit={e => {
+                    e.preventDefault();
+                    const form = new FormData(e.currentTarget);
+                    void run(() => assessmentApi.correctAnswer(a.id, s, answer.questionKey, answer.id, { ...answer.content as object, text: String(form.get('text')) }, String(form.get('reason'))));
+                  }}
+                >
+                  <Field id={`answer-text-${answer.id}`} label="Nội dung đọc chính xác">
+                    <Textarea id={`answer-text-${answer.id}`} name="text" defaultValue={String((answer.content as { text: unknown }).text)} required />
+                  </Field>
+                  <Field id={`answer-text-reason-${answer.id}`} label="Lý do sửa">
+                    <input id={`answer-text-reason-${answer.id}`} name="reason" required className={inputClass} />
+                  </Field>
+                  <Button disabled={busy}>Lưu và xử lý lại câu</Button>
+                </form>
+              )}
+            </div>
+          </details>
+        )) : <p className="text-ui-muted-fg">Chưa đọc được câu trả lời nào.</p>}
+      </Fold>
+
+      {canProcess && a.externalTextEnabled && !s.manualOnly && s.publication?.state !== 'active' && (
+        <ExternalTextReview key={`${s.id}:${s.inputRevision}:${review?.id ?? ''}`} assessmentId={a.id} submission={s} busy={busy} run={run} />
+      )}
+      {s.manualOnly && <Alert><AlertDescription>Bài này được chấm thủ công.</AlertDescription></Alert>}
+
+      {editable && !s.manualOnly && s.publication?.state !== 'active' && (
+        <Fold title="Chọn chấm thủ công cho bài này">
+          <p className="text-ui-muted-fg">Thao tác này dừng các lượt xử lý tự động mới cho bài và yêu cầu tạo kết quả chấm thủ công.</p>
+          <Button variant="outline" disabled={busy} onClick={() => void run(() => assessmentApi.selectManualOnly(a.id, s))}>Xác nhận chấm thủ công</Button>
+        </Fold>
+      )}
+
+      {editable && s.uploadReady && <ManualReview assessment={a} submission={s} busy={busy} run={run} />}
+
+      {a.capabilities.canProcess && !a.archivedAt && (
+        <Fold title="Bổ sung trang cho bài">
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={e => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const files = new FormData(form).getAll('files').filter((file): file is File => file instanceof File && file.size > 0);
+              void run(async () => { for (const file of files) await assessmentApi.upload(a.id, s.id, file); form.reset(); });
+            }}
+          >
+            <div className="min-w-56 flex-1 space-y-1.5">
+              <Label htmlFor="assessment-more-pages">Bổ sung trang cho đúng bài này</Label>
+              <input id="assessment-more-pages" name="files" type="file" accept="image/jpeg,image/png,application/pdf" multiple required className="block w-full text-sm text-ui-muted-fg file:mr-3 file:rounded-md file:border file:border-ui-border file:bg-ui-secondary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ui-fg" />
+            </div>
+            <Button disabled={busy}>Tải thêm trang</Button>
+          </form>
+          {!!pendingUploads.length && (
+            <div className="space-y-2 rounded-md border border-ui-border p-3">
+              <h4 className="text-sm font-semibold">File đang tải hoặc xác thực</h4>
+              {pendingUploads.map(asset => (
+                (asset.state === 'uploading' || asset.verificationFailed) && a.capabilities.canProcess && !a.archivedAt ? (
+                  <label key={asset.id} className="block space-y-1 text-sm">
+                    <span>{asset.verificationFailed ? 'Xác thực lỗi. Chọn lại file ' : 'Chọn lại file '}{asset.name}</span>
+                    <input
+                      type="file"
+                      accept={asset.mime}
+                      disabled={busy}
+                      className="block w-full text-sm"
+                      onChange={event => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = '';
+                        if (file) void run(() => assessmentApi.upload(a.id, s.id, file, asset.id));
+                      }}
+                    />
+                  </label>
+                ) : <p key={asset.id} className="text-sm text-ui-muted-fg">{asset.name} · {asset.state === 'verifying' ? 'Đang xác thực' : 'Chờ tải'}</p>
+              ))}
+            </div>
+          )}
+        </Fold>
+      )}
+
+      {examError && <Alert variant="destructive"><AlertDescription>{examAttention[examError]}</AlertDescription></Alert>}
+      {canProcess && !s.publication && (examError === 'exam_version_confirmation_required' || examError === 'exam_code_conflict') && approvedVersions.length > 0 && (
+        <Card className="gap-3 py-4">
+          <CardHeader><CardTitle className="text-sm">Xác nhận phiên bản đề</CardTitle></CardHeader>
+          <CardContent>
+            <form
+              className="space-y-2"
+              onSubmit={event => {
+                event.preventDefault();
+                const versionId = String(new FormData(event.currentTarget).get('version'));
+                void run(() => assessmentApi.assignExamVersion(a.id, s, versionId));
+              }}
+            >
+              <Field id="assessment-exam-version" label="Phiên bản đề đã đối chiếu">
+                <NativeSelect id="assessment-exam-version" name="version" required defaultValue="">
+                  <option value="">Chọn phiên bản đã duyệt</option>
+                  {approvedVersions.map(version => <option key={version.id} value={version.id}>Mã {version.examCode} · Phiên bản {version.versionNumber}</option>)}
+                </NativeSelect>
+              </Field>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" required className="size-4 accent-ui-primary" />
+                <span>Tôi đã đối chiếu ảnh và xác nhận đúng phiên bản đề</span>
+              </label>
+              <Button disabled={busy}>Xác nhận và xử lý lại bài</Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {reviewVersion && <Fold title={`Đáp án và tiêu chí của mã đề ${reviewVersion.examCode}`}><Content value={reviewVersion.document} /></Fold>}
+      {s.publishedReview && s.publishedReview.id !== review?.id && <Fold title="Bản điểm đã công bố trước đó"><Content value={s.publishedReview.effectiveResults} /></Fold>}
+
+      {canWithdraw && s.publication?.state === 'active' && (
+        <Card className="gap-3 py-4">
+          <CardHeader><CardTitle className="text-sm">Rút điểm khỏi sổ</CardTitle></CardHeader>
+          <CardContent>
+            <form
+              className="space-y-2"
+              onSubmit={e => { e.preventDefault(); const reason = String(new FormData(e.currentTarget).get('withdrawReason')); void run(() => assessmentApi.withdraw(a.id, s.publication!.id, s.publication!.revision, reason)); }}
+            >
+              <Field id="assessment-withdraw-reason" label="Lý do rút điểm">
+                <input id="assessment-withdraw-reason" name="withdrawReason" required className={inputClass} />
+              </Field>
+              <Button variant="destructive" disabled={busy}>Rút điểm khỏi sổ</Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ManualReview({ assessment, submission, busy, run }: {
+  assessment: Assessment;
+  submission: AssessmentSubmission;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [versionId, setVersionId] = useState('');
+  const versions = assessment.examVersions?.filter(version => version.state === 'approved') ?? [];
+  if (!versions.length) return null;
+  const version = versions.find(item => item.id === versionId);
+  const questions = version?.document.questions as { questionKey: string; text: string; maxUnits: number }[] | undefined;
+  return (
+    <Fold title="Chấm thủ công từ bài gốc">
+      {assessment.capabilities.canProcess !== false && submission.uploads?.filter(asset => asset.state === 'sealed').map(asset => (
+        <EvidenceLink key={asset.id} assessmentId={assessment.id} assetId={asset.id} />
+      ))}
+      <form
+        key={versionId}
+        className="space-y-2"
+        onSubmit={event => {
+          event.preventDefault();
+          if (!version || !questions?.length) return;
+          const values = new FormData(event.currentTarget);
+          const scores = questions.map(question => ({ questionKey: question.questionKey, earnedUnits: pointsToUnits(Number(values.get(question.questionKey))) }));
+          void run(() => assessmentApi.manualReview(assessment.id, submission, version as ExamVersion, String(values.get('reason')), scores));
+        }}
+      >
+        <Field id="assessment-manual-version" label="Đề đã duyệt">
+          <NativeSelect id="assessment-manual-version" value={versionId} required onChange={event => setVersionId(event.target.value)}>
+            <option value="">Chọn đúng mã đề</option>
+            {versions.map(item => <option key={item.id} value={item.id}>Mã {item.examCode} · Phiên bản {item.versionNumber}</option>)}
+          </NativeSelect>
+        </Field>
+        {questions?.map(question => (
+          <Field key={question.questionKey} id={`assessment-manual-${question.questionKey}`} label={`Câu ${question.questionKey} · ${question.text} · Tối đa ${unitsToPoints(question.maxUnits)} điểm`}>
+            <input id={`assessment-manual-${question.questionKey}`} name={question.questionKey} type="number" min="0" max={unitsToPoints(question.maxUnits)} step="0.001" required className={inputClass} />
+          </Field>
+        ))}
+        <Field id="assessment-manual-reason" label="Lý do chấm thủ công">
+          <input id="assessment-manual-reason" name="reason" maxLength={1000} required className={inputClass} />
+        </Field>
+        <Button disabled={busy || !questions?.length}>Lưu bản chấm thủ công</Button>
+      </form>
+    </Fold>
+  );
+}

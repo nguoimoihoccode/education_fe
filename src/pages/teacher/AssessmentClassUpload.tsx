@@ -1,6 +1,10 @@
 import { useId, useState } from 'react';
 import { assessmentApi } from '@/api/assessment.api';
 import type { AssessmentUploadPlan } from '@/types/assessment.types';
+import { Badge, Button } from '@/components/ui/shadcn';
+
+const selectClass = 'h-9 w-full rounded-md border border-ui-input bg-ui-bg px-2.5 text-sm text-ui-fg outline-none focus-visible:ring-2 focus-visible:ring-ui-ring/50 disabled:cursor-not-allowed disabled:opacity-50';
+const fileClass = 'block w-full text-sm text-ui-muted-fg file:mr-3 file:rounded-md file:border file:border-ui-border file:bg-ui-secondary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ui-fg disabled:opacity-50';
 
 type Student = { id: number; displayName: string; studentCode?: string };
 type PageFile = {
@@ -161,13 +165,16 @@ export function AssessmentClassUpload({
   const hasErrors = prepared.some(item => item.error || item.files.some(file => file.state === 'error'));
 
   return (
-    <section className="assessment-panel" aria-labelledby={headingId}>
-      <h3 id={headingId}>Tải bài cả lớp</h3>
-      <p>Chọn học sinh, chụp hoặc thêm ảnh/PDF của em đó, rồi chuyển sang em tiếp theo. Mỗi nhóm gồm cả đề và bài làm.</p>
-      <div className="assessment-controls">
-        <label>
+    <section className="space-y-3 rounded-lg border border-ui-border bg-ui-card p-4" aria-labelledby={headingId}>
+      <div className="space-y-1">
+        <h3 id={headingId} className="text-base font-semibold">Tải bài cả lớp</h3>
+        <p className="text-sm text-ui-muted-fg">Chọn học sinh, chụp hoặc thêm ảnh/PDF của em đó, rồi chuyển sang em tiếp theo. Mỗi nhóm gồm cả đề và bài làm.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
+        <label className="flex flex-col gap-1.5 text-xs font-medium text-ui-muted-fg">
           Học sinh
           <select
+            className={selectClass}
             value={studentId ?? ''}
             disabled={busy || roster.length === 0}
             onChange={event => { setStudentId(Number(event.target.value) || null); setFileError(''); }}
@@ -181,9 +188,10 @@ export function AssessmentClassUpload({
             ))}
           </select>
         </label>
-        <label>
+        <label className="flex flex-col gap-1.5 text-xs font-medium text-ui-muted-fg">
           Ảnh hoặc PDF của học sinh đang chọn
           <input
+            className={fileClass}
             type="file"
             accept="image/jpeg,image/png,application/pdf"
             multiple
@@ -191,9 +199,10 @@ export function AssessmentClassUpload({
             onChange={event => { addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }}
           />
         </label>
-        <label>
+        <label className="flex flex-col gap-1.5 text-xs font-medium text-ui-muted-fg">
           Chụp ảnh trang bài
           <input
+            className={fileClass}
             type="file"
             accept="image/jpeg,image/png"
             capture="environment"
@@ -201,49 +210,56 @@ export function AssessmentClassUpload({
             onChange={event => { addFiles(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ''; }}
           />
         </label>
-        <button
+        <Button
           type="button"
+          variant="outline"
           disabled={busy || !nextStudent}
           onClick={() => { if (nextStudent) setStudentId(nextStudent.id); setFileError(''); }}
         >
           Học sinh tiếp theo
-        </button>
+        </Button>
       </div>
-      {fileError && <p role="alert">{fileError}</p>}
+      {fileError && <p role="alert" className="text-sm text-ui-destructive">{fileError}</p>}
       {prepared.length > 0 && (
-        <>
-          <p role="status">{prepared.length} học sinh · {submittedCount}/{files.length} file đã gửi xác thực</p>
-          <ul>
+        <div className="space-y-2">
+          <p role="status" className="text-sm text-ui-muted-fg">{prepared.length} học sinh · {submittedCount}/{files.length} file đã gửi xác thực</p>
+          <ul className="space-y-2">
             {prepared.map(item => (
-              <li key={item.clientGroupId}>
+              <li key={item.clientGroupId} className="rounded-md border border-ui-border bg-ui-bg">
                 <details open={item.studentId === studentId || !!item.error || item.files.some(file => file.state === 'error')}>
-                  <summary>{roster.find(student => student.id === item.studentId)?.displayName} · {item.files.length} file</summary>
-                  {item.error && <p role="alert">{item.error}</p>}
-                  <ul>
-                    {item.files.map(page => (
-                      <li key={page.id}>
-                        {page.file.name} · {statusLabels[page.state]}{page.error && <span role="alert"> · {page.error}</span>}
-                        {!item.started && (
-                          <button type="button" disabled={busy} onClick={() => removeFile(item.studentId, page.id)}>
-                            Bỏ {page.file.name}
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                  <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+                    {roster.find(student => student.id === item.studentId)?.displayName} · {item.files.length} file
+                  </summary>
+                  <div className="space-y-1 border-t border-ui-border px-3 py-2">
+                    {item.error && <p role="alert" className="text-sm text-ui-destructive">{item.error}</p>}
+                    <ul className="space-y-1">
+                      {item.files.map(page => (
+                        <li key={page.id} className="flex flex-wrap items-center gap-2 text-sm">
+                          <span>{page.file.name}</span>
+                          <Badge variant={page.state === 'error' ? 'destructive' : page.state === 'submitted' ? 'success' : 'secondary'}>{statusLabels[page.state]}</Badge>
+                          {page.error && <span role="alert" className="text-xs text-ui-destructive">{page.error}</span>}
+                          {!item.started && (
+                            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => removeFile(item.studentId, page.id)}>
+                              Bỏ {page.file.name}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </details>
               </li>
             ))}
           </ul>
-        </>
+        </div>
       )}
-      <div className="assessment-controls">
-        <button type="button" disabled={busy || !prepared.some(item => !item.started)} onClick={() => void uploadGroups(false)}>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" disabled={busy || !prepared.some(item => !item.started)} onClick={() => void uploadGroups(false)}>
           Tải bài cả lớp
-        </button>
-        {hasErrors && <button type="button" disabled={busy} onClick={() => void uploadGroups(true)}>Thử lại file lỗi</button>}
+        </Button>
+        {hasErrors && <Button type="button" variant="outline" disabled={busy} onClick={() => void uploadGroups(true)}>Thử lại file lỗi</Button>}
       </div>
-      <p>Giữ trang mở trong khi tải. Nếu tải bị gián đoạn sau khi đã tạo bài, mở bài đó để chọn lại những file còn thiếu.</p>
+      <p className="text-xs text-ui-muted-fg">Giữ trang mở trong khi tải. Nếu tải bị gián đoạn sau khi đã tạo bài, mở bài đó để chọn lại những file còn thiếu.</p>
     </section>
   );
 }

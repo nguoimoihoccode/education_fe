@@ -37,6 +37,8 @@ export const ROUTES = {
   // Teaching hub (GVCN) + parent portal — SCHOOL_PLATFORM_PLAN.md Phase 2–3
   TEACHING: '/teaching',
   TEACHING_ASSESSMENTS: '/teaching/assessments',
+  TEACHING_ASSESSMENT: (id: string) => `/teaching/assessments/${id}`,
+  TEACHING_ASSESSMENT_SUBMISSION: (id: string, submissionId: string) => `/teaching/assessments/${id}/submissions/${submissionId}`,
   TEACHING_CLASS: (id: string) => `/teaching/classes/${id}`,
   TEACHING_TIMETABLE: '/teaching/timetable',
   TEACHING_ATTENDANCE: (id: string) => `/teaching/classes/${id}/attendance`,
