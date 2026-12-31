@@ -13,7 +13,7 @@ import type { AssessmentSubmission } from '@/types/assessment.types';
 vi.mock('@/api/assessment.api', async importOriginal => ({
   ...(await importOriginal<typeof import('@/api/assessment.api')>()),
   assessmentApi: {
-    context: vi.fn(), list: vi.fn(), detail: vi.fn(), submissions: vi.fn(), progress: vi.fn(), roster: vi.fn(),
+    context: vi.fn(), list: vi.fn(), create: vi.fn(), aiChat: vi.fn(), detail: vi.fn(), submissions: vi.fn(), progress: vi.fn(), roster: vi.fn(),
     submission: vi.fn(), approveReview: vi.fn(), review: vi.fn(), approveExam: vi.fn(), examImpact: vi.fn(),
     finalize: vi.fn(), withdraw: vi.fn(), exportAccess: vi.fn(), requestExport: vi.fn(), exportStatus: vi.fn(),
     createSubmission: vi.fn(), upload: vi.fn(), process: vi.fn(), identity: vi.fn(), pageAccess: vi.fn(),
@@ -395,4 +395,47 @@ it('redirects the legacy ?run=&submission= bookmark to the route-based workspace
   renderRoutes('/teaching/assessments?run=a&submission=s2');
   expect(await screen.findByRole('heading', { name: 'Kiểm tra bài: Học sinh B' })).toBeInTheDocument();
   expect(screen.getByTestId('location').textContent).toBe('/teaching/assessments/a/submissions/s2');
+});
+
+it('opens the new-run dialog, creates a run with the selected class and subject, and navigates to it', async () => {
+  vi.mocked(assessmentApi.context).mockResolvedValue({
+    enabled: true,
+    capabilities: { canCreate: true },
+    classes: [{ id: 'c', name: 'Lớp 8A', academicYearId: 'y', subjects: [{ id: 'm', name: 'Công nghệ', pilotState: 'active', capabilities: { canCreate: true } }] }],
+  });
+  vi.mocked(assessmentApi.list).mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.create).mockResolvedValue({ id: 'new-run', title: 'Kiểm tra giữa kỳ', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 1000, capabilities: {} });
+  vi.mocked(assessmentApi.detail).mockResolvedValue({ id: 'new-run', title: 'Kiểm tra giữa kỳ', classId: 'c', subjectId: 'm', academicYearId: 'y', contextRevision: 1, maxScoreUnits: 1000, capabilities: {} });
+  vi.mocked(assessmentApi.submissions).mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
+  vi.mocked(assessmentApi.progress).mockResolvedValue({ counts: {} });
+  vi.mocked(assessmentApi.roster).mockResolvedValue([]);
+  renderRoutes();
+  expect(await screen.findByText('Chưa có đợt chấm nào')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Lớp'), { target: { value: 'c' } });
+  fireEvent.change(screen.getByLabelText('Môn'), { target: { value: 'm' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo đợt chấm mới' }));
+  fireEvent.change(await screen.findByLabelText('Tên đợt chấm'), { target: { value: 'Kiểm tra giữa kỳ' } });
+  fireEvent.change(screen.getByLabelText('Ngày kiểm tra'), { target: { value: '2026-10-15' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo đợt chấm' }));
+  await waitFor(() => expect(assessmentApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'Kiểm tra giữa kỳ', classId: 'c', subjectId: 'm', examDate: '2026-10-15', term: 1, testType: '15min', coefficient: 1,
+  })));
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/teaching/assessments/new-run'));
+});
+
+it('asks the grading AI about the open submission and degrades gracefully when unavailable', async () => {
+  threeSubmissions();
+  vi.mocked(assessmentApi.aiChat).mockResolvedValueOnce({ answer: ['Điểm câu II.1 thấp vì thiếu bước bảo quản.', 'Nên kiểm tra lại ảnh.'] });
+  renderRoutes('/teaching/assessments/a/submissions/s1');
+  const input = await screen.findByLabelText('Câu hỏi cho AI');
+  fireEvent.change(input, { target: { value: 'Vì sao câu II.1 bị trừ điểm?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+  await waitFor(() => expect(assessmentApi.aiChat).toHaveBeenCalledWith('a', 's1', 'Vì sao câu II.1 bị trừ điểm?'));
+  expect(await screen.findByText(/thiếu bước bảo quản/)).toBeInTheDocument();
+  expect(screen.getByText(/Nên kiểm tra lại ảnh/)).toBeInTheDocument();
+
+  vi.mocked(assessmentApi.aiChat).mockRejectedValueOnce({ response: { status: 404 } });
+  fireEvent.change(screen.getByLabelText('Câu hỏi cho AI'), { target: { value: 'Tóm tắt lỗi sai' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+  expect(await screen.findByText('Trợ lý AI chấm bài chưa được bật trên hệ thống này.')).toBeInTheDocument();
 });

@@ -1,7 +1,7 @@
 import { artifactSessionGeneration, createPrivateArtifactUrl } from './private-artifacts';
 import { apiClient } from './client';
 import { queryClient } from '../config/query';
-import type { AiAgreement, Assessment, AssessmentCostReport, PilotScope, PilotSchoolCatalog, PilotState, SchoolGradingCostSummary, AssessmentAssetStatus, AssessmentContext, AssessmentList, AssessmentSubmission, AssessmentUploadPlan, CreateAssessmentInput, ExamImport, ExamVersion, ExternalTextPreview, FinalizationItem } from '../types/assessment.types';
+import type { AiAgreement, Assessment, AssessmentAiChatResponse, AssessmentCostReport, PilotScope, PilotSchoolCatalog, PilotState, SchoolGradingCostSummary, AssessmentAssetStatus, AssessmentContext, AssessmentList, AssessmentSubmission, AssessmentUploadPlan, CreateAssessmentInput, ExamImport, ExamVersion, ExternalTextPreview, FinalizationItem } from '../types/assessment.types';
 const base = '/assessments';
 const get = async <T>(path: string, params?: Record<string, unknown>): Promise<T> => (await apiClient.get<T>(`${base}${path}`, { cache: false, params })).data;
 const command = async <T>(path: string, data: unknown, key: string = crypto.randomUUID()): Promise<T> => (await apiClient.post<T>(`${base}${path}`, data, { cache: false, headers: { 'Idempotency-Key': key } })).data;
@@ -180,4 +180,7 @@ export const assessmentApi = {
   exportStatus: (id:string,exportId:string)=>get<{state:string;errorCode?:string}>(`/${id}/exports/${exportId}`),
   exportAccess: (id:string,exportId:string)=>readPrivateArtifact(`/${id}/exports/${exportId}/content`),
   retry: (id: string, jobId: string) => command(`/${id}/jobs/${jobId}/retry`, {}),
+  /** "Hỏi AI": ask about the current submission (effectiveResults/flags) via the inference service. */
+  aiChat: (id: string, sid: string, question: string) =>
+    command<AssessmentAiChatResponse>(`/${id}/submissions/${sid}/ai-chat`, { question }),
 };

@@ -156,5 +156,6 @@ jobs:
             wait_healthy || rollback
 
             printf '%s' "$IMAGE_TAG" > .last-frontend-tag
-            python3 scripts/retain-docker-images.py --keep 3 "$FRONTEND_IMAGE"
+            # Keep current + previous image only: the VPS has 1.9 GiB RAM and a 28 GB disk.
+            python3 scripts/retain-docker-images.py --keep 2 "$FRONTEND_IMAGE"
             docker compose -f docker-compose.prod.yml --env-file .env.prod ps

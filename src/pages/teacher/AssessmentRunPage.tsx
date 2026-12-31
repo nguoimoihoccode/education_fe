@@ -5,11 +5,13 @@ import {
   createColumnHelper, flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel,
   useReactTable, type SortingState,
 } from '@tanstack/react-table';
-import { AlertCircle, ArrowLeft, CheckCircle2, Clock3, Download, FileText, Search } from 'lucide-react';
+import {
+  Activity, AlertCircle, ArrowLeft, CheckCircle2, Clock3, Download, FileText, Search, Upload, Users,
+} from 'lucide-react';
 import { assessmentApi } from '@/api/assessment.api';
 import type { Assessment, AssessmentSubmission, FinalizationItem } from '@/types/assessment.types';
 import {
-  Alert, AlertDescription, Badge, Button, Card, CardContent, CardHeader, CardTitle,
+  Alert, AlertDescription, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle,
   Collapsible, CollapsibleContent, CollapsibleTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia,
   EmptyTitle, Label, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   Tabs, TabsContent, TabsList, TabsTrigger,
@@ -66,14 +68,14 @@ function AssessmentRunView({ id }: { id: string }) {
   if (!a || !submissions.data) {
     if (detail.isError || submissions.isError) {
       return (
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 text-sm text-ui-fg">
+        <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-10">
           <Alert variant="destructive"><AlertDescription>Không tải được đợt chấm. Vui lòng thử lại.</AlertDescription></Alert>
         </main>
       );
     }
     return (
-      <main className="mx-auto w-full max-w-6xl space-y-3 px-4 py-6 text-sm text-ui-fg">
-        <p role="status" className="text-ui-muted-fg">Đang tải bài…</p>
+      <main className="mx-auto w-full max-w-6xl space-y-3 px-4 py-8 sm:px-6 lg:px-10">
+        <p role="status" className="text-sm text-ui-muted-fg">Đang tải bài…</p>
         <Skeleton className="h-10 w-2/3" />
         <Skeleton className="h-24 w-full" />
       </main>
@@ -102,14 +104,14 @@ function AssessmentRunView({ id }: { id: string }) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-5 pb-16 text-sm text-ui-fg">
+    <main className="mx-auto w-full max-w-6xl px-4 py-8 pb-16 sm:px-6 lg:px-10">
       <div className="mb-3">
-        <Button asChild variant="ghost" size="sm" className="-ml-2"><Link to="/teaching/assessments"><ArrowLeft aria-hidden="true" />Đợt chấm</Link></Button>
+        <Button asChild variant="ghost" size="sm" className="-ml-2 text-ui-muted-fg"><Link to="/teaching/assessments"><ArrowLeft aria-hidden="true" />Đợt chấm</Link></Button>
       </div>
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <span className="text-[0.72rem] font-bold uppercase tracking-wider text-ui-muted-fg">Đợt chấm</span>
-          <h1 className="text-2xl font-bold leading-tight">{a.title}</h1>
+          <span className="text-xs font-semibold uppercase tracking-wider text-ui-primary">Đợt chấm</span>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{a.title}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {a.archivedAt ? <Badge variant="secondary">Đã lưu trữ</Badge> : a.pilotState === 'paused' ? <Badge variant="warning">Đang tạm dừng</Badge> : <Badge variant="success">Đang hoạt động</Badge>}
@@ -136,13 +138,16 @@ function AssessmentRunView({ id }: { id: string }) {
         {progress.isError && <Alert variant="warning"><AlertDescription>Chưa tải được tiến độ; dữ liệu hiển thị có thể chưa cập nhật.</AlertDescription></Alert>}
       </div>
 
-      <div className="my-3">
+      <div className="my-4">
         <AssessmentSteps steps={steps} onSelect={onStep} />
       </div>
 
       <Card className="mb-4 gap-2 py-3">
-        <CardContent className="space-y-1 px-4 text-xs text-ui-muted-fg">
-          <p role="status">{Object.entries(progress.data?.counts || {}).map(([stage, count]) => `${assessmentLabel(stage)}: ${count}`).join(' · ') || 'Chưa có tiến độ xử lý'}</p>
+        <CardContent className="space-y-1.5 px-4 text-xs text-ui-muted-fg">
+          <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Activity className="size-3.5 shrink-0" aria-hidden="true" />
+            {Object.entries(progress.data?.counts || {}).map(([stage, count]) => `${assessmentLabel(stage)}: ${count}`).join(' · ') || 'Chưa có tiến độ xử lý'}
+          </p>
           {progress.data?.warnings?.map((w, i) => <p key={i}>{w}</p>)}
           {jobs.filter(j => ['failed', 'paused'].includes(j.state) && j.stage !== 'template' && !j.lastErrorCode?.startsWith('pilot_') && !examAttention[j.lastErrorCode ?? '']).map(j => (
             <div key={j.id} className="flex flex-wrap items-center gap-2 text-sm text-ui-fg">
@@ -154,17 +159,19 @@ function AssessmentRunView({ id }: { id: string }) {
       </Card>
 
       <Tabs value={activeTab} onValueChange={setTab}>
-        <TabsList variant="line" className="w-full justify-start gap-1 overflow-x-auto">
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="exam">Đề và đáp án</TabsTrigger>
           <TabsTrigger value="upload">Tải bài</TabsTrigger>
           <TabsTrigger value="review">Bài học sinh{attentionRows.length > 0 && <Badge variant="warning">{attentionRows.length}</Badge>}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="exam" className="space-y-3 pt-2">
-          <h2 id="assessment-step-key" className="text-base font-semibold">Đề và đáp án theo mã đề</h2>
+        <TabsContent value="exam" className="space-y-4 pt-3">
+          <div className="flex items-center gap-2">
+            <h2 id="assessment-step-key" className="text-lg font-semibold tracking-tight">Đề và đáp án theo mã đề</h2>
+          </div>
           {(canProcess || !!a.examImports?.length) && <AssessmentExamImport assessmentId={id} imports={a.examImports ?? []} editable={canProcess} />}
           {!a.examVersions?.length && (
-            <Empty>
+            <Empty className="rounded-lg border border-dashed border-ui-border bg-ui-card py-10">
               <EmptyHeader>
                 <EmptyMedia variant="icon"><FileText aria-hidden="true" /></EmptyMedia>
                 <EmptyTitle>Chưa có đáp án để duyệt</EmptyTitle>
@@ -175,15 +182,18 @@ function AssessmentRunView({ id }: { id: string }) {
           {a.examVersions?.map(version => <ExamPanel key={version.id} assessment={a} version={version} busy={busy} run={run} />)}
         </TabsContent>
 
-        <TabsContent value="upload" className="space-y-3 pt-2">
-          <h2 id="assessment-step-upload" className="text-base font-semibold">Tải bài làm</h2>
+        <TabsContent value="upload" className="space-y-4 pt-3">
+          <h2 id="assessment-step-upload" className="text-lg font-semibold tracking-tight">Tải bài làm</h2>
           {writable && a.capabilities.canProcess ? (
             <>
               <AssessmentClassUpload assessmentId={id} roster={students} existingStudentIds={existingStudentIds} run={runClassUpload} busy={busy || uploadingClass} />
               <Card className="gap-2 py-4">
                 <Collapsible>
                   <CardHeader className="flex flex-row items-center justify-between gap-2">
-                    <CardTitle className="text-sm">Tải một nhóm riêng</CardTitle>
+                    <div className="space-y-0.5">
+                      <CardTitle className="flex items-center gap-2 text-sm"><Upload className="size-4" aria-hidden="true" />Tải một nhóm riêng</CardTitle>
+                      <CardDescription>Dành cho một bài lẻ hoặc khi chưa xác định học sinh.</CardDescription>
+                    </div>
                     <CollapsibleTrigger asChild><Button type="button" variant="outline" size="sm">Mở form</Button></CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
@@ -243,34 +253,36 @@ function AssessmentRunView({ id }: { id: string }) {
           )}
         </TabsContent>
 
-        <TabsContent value="review" className="space-y-3 pt-2">
-          <h2 id="assessment-step-review" className="text-base font-semibold">Bài học sinh</h2>
+        <TabsContent value="review" className="space-y-4 pt-3">
+          <h2 id="assessment-step-review" className="text-lg font-semibold tracking-tight">Bài học sinh</h2>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
-            <StatCard icon={<FileText className="size-4" />} label="Tổng bài" value={rows.length} />
+            <StatCard icon={<Users className="size-4" />} label="Tổng bài" value={rows.length} />
             <StatCard icon={<AlertCircle className="size-4" />} label="Cần xem" value={attentionRows.length} />
             <StatCard icon={<CheckCircle2 className="size-4" />} label="Đã duyệt" value={approvedCount} />
             <StatCard icon={<Clock3 className="size-4" />} label="Đang xử lý" value={busyCount} />
           </div>
-          <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Tổng quan lớp">
-            <p role="status" className="text-sm text-ui-muted-fg">{rows.length} bài · {attentionRows.length} cần xem · {approvedCount} đã duyệt · {busyCount} đang xử lý</p>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4 accent-ui-primary" checked={onlyAttention} onChange={e => setOnlyAttention(e.target.checked)} />
-              Chỉ hiện bài cần xem
-            </label>
-            <Button type="button" variant="outline" size="sm" disabled={!attentionRows.length} onClick={() => nextAttention && openSubmission(nextAttention)} aria-keyshortcuts="N">Bài tiếp theo cần xem</Button>
-            <small className="text-xs text-ui-muted-fg">Phím tắt: N</small>
-            <AssessmentShortcuts nextAttentionId={nextAttention} onOpen={openSubmission} />
-          </div>
+          <Card className="gap-2 py-3">
+            <CardContent className="flex flex-wrap items-center gap-3 px-4" role="group" aria-label="Tổng quan lớp">
+              <p role="status" className="text-sm text-ui-muted-fg">{rows.length} bài · {attentionRows.length} cần xem · {approvedCount} đã duyệt · {busyCount} đang xử lý</p>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4 accent-ui-primary" checked={onlyAttention} onChange={e => setOnlyAttention(e.target.checked)} />
+                Chỉ hiện bài cần xem
+              </label>
+              <Button type="button" variant="outline" size="sm" disabled={!attentionRows.length} onClick={() => nextAttention && openSubmission(nextAttention)} aria-keyshortcuts="N">Bài tiếp theo cần xem</Button>
+              <small className="text-xs text-ui-muted-fg">Phím tắt: N</small>
+              <AssessmentShortcuts nextAttentionId={nextAttention} onOpen={openSubmission} />
+            </CardContent>
+          </Card>
 
           {!!needsExamReview.size && (
-            <Card className="gap-2 py-4">
+            <Card className="gap-2 border-amber-500/50 py-4">
               <CardHeader><CardTitle className="text-sm">Cần xử lý mã đề</CardTitle></CardHeader>
               <CardContent>
                 <ul className="space-y-2 text-sm">
                   {Array.from(needsExamReview, ([submissionId, { id: jobId, code }]) => (
                     <li key={submissionId} className="flex flex-wrap items-center gap-2">
                       <strong>{rows.find(row => row.id === submissionId)?.displayName || 'Bài học sinh'}</strong>
-                      <span>· {examAttention[code]}</span>
+                      <span className="text-ui-muted-fg">· {examAttention[code]}</span>
                       <Button type="button" variant="outline" size="sm" onClick={() => openSubmission(submissionId)}>Mở ảnh và kiểm tra</Button>
                       {writable && a.capabilities.canProcess && code === 'exam_import_pending' && (
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run(() => assessmentApi.retry(id, jobId))}>Thử lại sau khi duyệt đề</Button>
@@ -294,6 +306,10 @@ function AssessmentRunView({ id }: { id: string }) {
 
           {writable && a.capabilities.canFinalize && (
             <Card className="gap-3 py-4">
+              <CardHeader className="gap-0.5">
+                <CardTitle className="text-sm">Chốt điểm vào sổ</CardTitle>
+                <CardDescription>Chỉ những bài đã được giáo viên duyệt riêng mới được ghi sổ điểm.</CardDescription>
+              </CardHeader>
               <CardContent className="flex flex-wrap items-center gap-3 px-4">
                 <Button type="button" variant="outline" disabled={busy} onClick={() => setSelectedReviewIds(Object.fromEntries(rows.filter(canFinalizeReview).map(s => [s.id, s.currentReview!.id])))}>Chọn các bài đã duyệt trên trang</Button>
                 <Button id="assessment-step-publish" disabled={busy || !eligible.length} onClick={() => void run(finalize)}>Chốt {Math.min(eligible.length, 50)} bài đã kiểm tra vào sổ điểm</Button>
@@ -303,7 +319,10 @@ function AssessmentRunView({ id }: { id: string }) {
           )}
 
           <Card className="gap-3 py-4">
-            <CardHeader><CardTitle className="text-sm">Xuất báo cáo điểm đã công bố</CardTitle></CardHeader>
+            <CardHeader className="gap-0.5">
+              <CardTitle className="flex items-center gap-2 text-sm"><Download className="size-4" aria-hidden="true" />Xuất báo cáo điểm đã công bố</CardTitle>
+              <CardDescription>Tải bảng điểm đã chốt dưới dạng Excel hoặc PDF.</CardDescription>
+            </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-2 px-4">
               {canProcess && (['xlsx', 'pdf'] as const).map(format => (
                 <Button key={format} type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run(async () => { const result = await assessmentApi.requestExport(id, format); setExportId(result.exportId); setDownloadUrl(''); })}>
@@ -373,14 +392,14 @@ function SubmissionsTable({ assessment: a, rows, selectedReviewIds, setSelectedR
     if (columnId === 'select') {
       return <input type="checkbox" className="size-4 accent-ui-primary" aria-label={`Chọn bài của ${s.displayName || 'học sinh chưa xác định'}`} disabled={!writable || !a.capabilities.canFinalize || !canFinalizeReview(s)} checked={!!s.currentReview && selectedReviewIds[s.id] === s.currentReview.id} onChange={e => setSelectedReviewIds(old => { const next = { ...old }; if (e.target.checked && s.currentReview) next[s.id] = s.currentReview.id; else delete next[s.id]; return next; })} />;
     }
-    if (columnId === 'student') return <div className="flex flex-col gap-0.5"><strong>{s.displayName || 'Chưa xác định'}</strong><small className="text-xs text-ui-muted-fg">{assessmentLabel(s.identityState)}</small></div>;
+    if (columnId === 'student') return <div className="flex flex-col gap-0.5"><strong className="font-medium">{s.displayName || 'Chưa xác định'}</strong><small className="text-xs text-ui-muted-fg">{assessmentLabel(s.identityState)}</small></div>;
     if (columnId === 'status') {
       const text = s.processingState === 'idle' && s.uploadReady === false ? 'Chờ tải hoặc xác thực file' : assessmentLabel(s.processingState);
       const variant = s.publication?.state === 'active' ? 'success' : s.processingState === 'idle' && s.uploadReady === false ? 'warning' : 'secondary';
       return <Badge variant={variant}>{text}</Badge>;
     }
     if (columnId === 'score') {
-      return <div className="flex flex-col gap-0.5"><strong>{s.currentReview?.earnedUnits == null ? 'Chưa có kết quả' : `${unitsToPoints(s.currentReview.earnedUnits)}/${unitsToPoints(a.maxScoreUnits)}${s.currentReview.ungradedMaxUnits ? ' (chưa đầy đủ)' : ''}`}</strong>{s.publication?.state === 'active' && <p className="text-xs text-ui-muted-fg">Đã ghi sổ điểm</p>}</div>;
+      return <div className="flex flex-col gap-0.5"><strong className="font-medium">{s.currentReview?.earnedUnits == null ? 'Chưa có kết quả' : `${unitsToPoints(s.currentReview.earnedUnits)}/${unitsToPoints(a.maxScoreUnits)}${s.currentReview.ungradedMaxUnits ? ' (chưa đầy đủ)' : ''}`}</strong>{s.publication?.state === 'active' && <p className="text-xs text-ui-muted-fg">Đã ghi sổ điểm</p>}</div>;
     }
     return <div className="flex flex-col items-start gap-1"><Button type="button" variant="outline" size="sm" onClick={() => onOpen(s.id)}>Mở bài</Button>{s.reviewApproved && <p className="text-xs text-ui-muted-fg">Đã duyệt bản hiện tại</p>}</div>;
   }
@@ -393,7 +412,7 @@ function SubmissionsTable({ assessment: a, rows, selectedReviewIds, setSelectedR
         </label>
         <span className="text-xs text-ui-muted-fg">Bấm tên cột để sắp xếp</span>
       </div>
-      <div className="overflow-hidden rounded-lg border border-ui-border">
+      <div className="overflow-hidden rounded-lg border border-ui-border bg-ui-card">
         <Table aria-label="Danh sách bài học sinh">
           <TableHeader>
             {table.getHeaderGroups().map(group => (

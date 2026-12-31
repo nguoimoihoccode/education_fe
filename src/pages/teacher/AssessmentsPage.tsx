@@ -1,17 +1,31 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, ClipboardCheck, FileText, Plus } from 'lucide-react';
+import {
+  AlertCircle, ArrowRight, CheckCircle2, ClipboardCheck, FileText, Plus, ScanLine, Sparkles, Upload,
+} from 'lucide-react';
 import { assessmentApi } from '@/api/assessment.api';
 import type { Assessment } from '@/types/assessment.types';
 import {
   Alert, AlertDescription, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle,
-  Collapsible, CollapsibleContent, CollapsibleTrigger, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle,
-  Label, Skeleton, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Empty,
+  EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Input, Label, Skeleton, Table, TableBody,
+  TableCaption, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/shadcn';
 import { pointsToUnits } from './assessmentScores';
 import { NativeSelect } from './assessmentShared';
 import { message } from './assessmentMessages';
+
+const CREATE_FIELDS: {
+  name: string; label: string; type?: string; options?: [string, string][];
+  defaultValue?: string; min?: string; max?: string; step?: string; required?: boolean;
+}[] = [
+  { name: 'date', label: 'Ngày kiểm tra', type: 'date', required: true },
+  { name: 'term', label: 'Học kỳ', options: [['1', 'Học kỳ 1'], ['2', 'Học kỳ 2']] },
+  { name: 'type', label: 'Loại kiểm tra', options: [['15min', '15 phút'], ['45min', '45 phút'], ['oral', 'Thường xuyên'], ['final', 'Cuối kỳ']] },
+  { name: 'coefficient', label: 'Hệ số', options: [['1', '1'], ['2', '2']] },
+  { name: 'max', label: 'Tổng điểm', type: 'number', defaultValue: '10', min: '0.001', max: '1000', step: '0.001', required: true },
+];
 
 export default function AssessmentsPage() {
   const context = useQuery({ queryKey: ['assessments', 'context'], queryFn: assessmentApi.context, retry: false });
@@ -41,17 +55,17 @@ export default function AssessmentsPage() {
   }
   if (context.isPending) {
     return (
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 text-sm text-ui-fg">
-        <p role="status" className="text-ui-muted-fg">Đang tải lớp và môn được phân công…</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" />
+      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-10">
+        <p role="status" className="text-sm text-ui-muted-fg">Đang tải lớp và môn được phân công…</p>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" />
         </div>
       </main>
     );
   }
   if (!context.data) {
     return (
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 text-sm text-ui-fg">
+      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-10">
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center gap-3">
@@ -67,14 +81,21 @@ export default function AssessmentsPage() {
   const openRun = (a: Assessment) => navigate(`/teaching/assessments/${a.id}`);
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-6 pb-16 text-sm text-ui-fg">
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-2xl space-y-1">
-          <span className="text-[0.72rem] font-bold uppercase tracking-wider text-ui-muted-fg">Đánh giá bài làm</span>
-          <h1 className="text-2xl font-bold leading-tight">Chấm bài AI</h1>
-          <p className="text-ui-muted-fg">Chọn lớp, môn rồi tải bài theo từng học sinh. AI đề xuất điểm, giáo viên duyệt đáp án và kết quả trước khi ghi sổ điểm.</p>
+    <main className="mx-auto w-full max-w-6xl px-4 py-8 pb-16 sm:px-6 lg:px-10">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-2xl space-y-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-ui-primary">Đánh giá bài làm</span>
+          <h1 className="text-3xl font-semibold tracking-tight">Chấm bài AI</h1>
+          <p className="text-sm text-ui-muted-fg">Chọn lớp, môn rồi tải bài theo từng học sinh. AI đề xuất điểm, giáo viên duyệt đáp án và kết quả trước khi ghi sổ điểm.</p>
         </div>
-        <Badge variant="success"><CheckCircle2 aria-hidden="true" />Đã kết nối</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {context.data.capabilities.canCreate && (
+            <Button type="button" onClick={() => setCreateOpen(true)}>
+              <Plus aria-hidden="true" />Tạo đợt chấm mới
+            </Button>
+          )}
+          <Badge variant="success"><CheckCircle2 aria-hidden="true" />Đã kết nối</Badge>
+        </div>
       </header>
 
       {error && (
@@ -87,10 +108,13 @@ export default function AssessmentsPage() {
         </Alert>
       )}
 
-      <Card className="mb-4" aria-label="Chọn lớp và môn">
-        <CardHeader className="gap-1">
-          <CardTitle className="flex items-center gap-2 text-base"><ClipboardCheck className="size-4" aria-hidden="true" />Lớp và môn</CardTitle>
-          <CardDescription>Chọn phạm vi cần chấm bài. Danh sách bên dưới chỉ hiện đợt chấm thuộc phạm vi này.</CardDescription>
+      <Card className="mb-6" aria-label="Chọn lớp và môn">
+        <CardHeader className="flex flex-row items-start gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-ui-border bg-ui-muted text-ui-primary" aria-hidden="true"><ClipboardCheck className="size-4" /></span>
+          <div className="space-y-0.5">
+            <CardTitle className="text-base">Lớp và môn</CardTitle>
+            <CardDescription>Chọn phạm vi cần chấm bài. Danh sách bên dưới chỉ hiện đợt chấm thuộc phạm vi này.</CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -117,114 +141,62 @@ export default function AssessmentsPage() {
         </CardContent>
       </Card>
 
-      {context.data.capabilities.canCreate && (
-        <Collapsible open={createOpen} onOpenChange={setCreateOpen} className="mb-4">
-          <Card className="gap-3 py-4">
-            <CardHeader className="flex flex-row items-center justify-between gap-3">
-              <div className="space-y-1">
-                <CardTitle className="flex items-center gap-2 text-base"><Plus className="size-4" aria-hidden="true" />Tạo đợt chấm mới</CardTitle>
-                <CardDescription>Thiết lập nhanh một đợt chấm cho lớp và môn đã chọn.</CardDescription>
-              </div>
-              <CollapsibleTrigger asChild>
-                <Button type="button" variant="outline" size="sm" aria-expanded={createOpen}>{createOpen ? 'Thu gọn' : 'Mở form'}</Button>
-              </CollapsibleTrigger>
-            </CardHeader>
-            <CollapsibleContent>
-              <CardContent>
-                <form
-                  className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
-                  onSubmit={e => {
-                    e.preventDefault();
-                    const data = new FormData(e.currentTarget);
-                    void run(async () => {
-                      const a = await assessmentApi.create({
-                        title: String(data.get('title')), classId, subjectId, academicYearId: selectedClass!.academicYearId,
-                        examDate: String(data.get('date')), term: Number(data.get('term')), testType: String(data.get('type')),
-                        coefficient: Number(data.get('coefficient')), maxScoreUnits: pointsToUnits(Number(data.get('max'))),
-                      });
-                      navigate(`/teaching/assessments/${a.id}`);
-                    });
-                  }}
-                >
-                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
-                    <Label htmlFor="assessment-create-title">Tên đợt chấm</Label>
-                    <input id="assessment-create-title" name="title" required maxLength={200} placeholder="VD: Kiểm tra Công nghệ 8 – giữa kỳ" className="h-9 w-full rounded-md border border-ui-input bg-ui-bg px-2.5 text-sm text-ui-fg outline-none focus-visible:ring-2 focus-visible:ring-ui-ring/50" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="assessment-create-date">Ngày kiểm tra</Label>
-                    <input id="assessment-create-date" name="date" type="date" required className="h-9 w-full rounded-md border border-ui-input bg-ui-bg px-2.5 text-sm text-ui-fg outline-none focus-visible:ring-2 focus-visible:ring-ui-ring/50" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="assessment-create-term">Học kỳ</Label>
-                    <NativeSelect id="assessment-create-term" name="term"><option value="1">Học kỳ 1</option><option value="2">Học kỳ 2</option></NativeSelect>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="assessment-create-type">Loại kiểm tra</Label>
-                    <NativeSelect id="assessment-create-type" name="type"><option value="15min">15 phút</option><option value="45min">45 phút</option><option value="oral">Thường xuyên</option><option value="final">Cuối kỳ</option></NativeSelect>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="assessment-create-coefficient">Hệ số</Label>
-                    <NativeSelect id="assessment-create-coefficient" name="coefficient"><option value="1">1</option><option value="2">2</option></NativeSelect>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="assessment-create-max">Tổng điểm</Label>
-                    <input id="assessment-create-max" name="max" type="number" min="0.001" max="1000" step="0.001" defaultValue="10" required className="h-9 w-full rounded-md border border-ui-input bg-ui-bg px-2.5 text-sm text-ui-fg outline-none focus-visible:ring-2 focus-visible:ring-ui-ring/50" />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-3">
-                    <Button type="submit" disabled={busy || !classId || !subjectId || !canCreateSelected}>Tạo đợt chấm</Button>
-                    {classId && subjectId && !canCreateSelected && (
-                      <p role="status" className="text-sm text-ui-muted-fg">
-                        {selectedSubject?.pilotState === 'paused'
-                          ? 'Môn này đang tạm dừng tạo đợt chấm mới; bạn vẫn xem và duyệt các đợt chấm đã tạo bên dưới.'
-                          : 'Lớp và môn này chưa mở thí điểm chấm bài tự động.'}
-                      </p>
-                    )}
-                  </div>
-                </form>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
-      )}
-
-      <section aria-label="Danh sách đợt chấm" className="space-y-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-semibold">Đợt chấm</h2>
-          {list.data && <Badge variant="secondary">{list.data.total}</Badge>}
+      <section aria-label="Danh sách đợt chấm" className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-semibold tracking-tight">Đợt chấm</h2>
+            {list.data && <Badge variant="secondary">{list.data.total}</Badge>}
+          </div>
+          {list.data && list.data.total > 0 && <span className="hidden text-xs text-ui-muted-fg sm:block">Chọn một đợt để tải bài và duyệt kết quả</span>}
         </div>
+
         {list.isError ? (
           <Alert variant="destructive"><AlertDescription>Không tải được danh sách đợt chấm.</AlertDescription></Alert>
         ) : list.isPending ? (
-          <div className="space-y-2"><p role="status" className="text-ui-muted-fg">Đang tải danh sách đợt chấm…</p><Skeleton className="h-20 w-full" /></div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <p role="status" className="sr-only">Đang tải danh sách đợt chấm…</p>
+            <Skeleton className="h-36 w-full" /><Skeleton className="h-36 w-full" /><Skeleton className="h-36 w-full" />
+          </div>
         ) : list.data?.items.length ? (
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {list.data.items.map(a => (
-              <li key={a.id}>
-                <button
-                  type="button"
-                  aria-label={a.title}
-                  title={a.title}
-                  disabled={busy}
-                  onClick={() => openRun(a)}
-                  className="flex h-full w-full flex-col gap-2 rounded-lg border border-ui-border bg-ui-card p-4 text-left transition-colors hover:border-ui-primary/60 hover:bg-ui-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-ring/50 disabled:opacity-50"
-                >
-                  <span className="flex w-full items-start justify-between gap-2">
-                    <span className="font-semibold leading-snug">{a.title}</span>
-                    <Badge variant={a.archivedAt ? 'secondary' : a.pilotState === 'paused' ? 'warning' : 'success'}>
-                      {a.archivedAt ? 'Đã lưu trữ' : a.pilotState === 'paused' ? 'Đang tạm dừng' : 'Đang hoạt động'}
-                    </Badge>
-                  </span>
-                  <span className="text-xs text-ui-muted-fg">Mở đợt chấm để xem đề, tải bài và duyệt kết quả →</span>
-                </button>
-              </li>
-            ))}
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {list.data.items.map(a => {
+              const paused = a.pilotState === 'paused';
+              const archived = !!a.archivedAt;
+              return (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    aria-label={a.title}
+                    title={a.title}
+                    disabled={busy}
+                    onClick={() => openRun(a)}
+                    className="group flex h-full w-full flex-col gap-3 rounded-lg border border-ui-border bg-ui-card p-4 text-left text-ui-card-fg transition-colors outline-none hover:border-ui-primary/60 hover:bg-ui-accent focus-visible:ring-2 focus-visible:ring-ui-ring/50 disabled:opacity-50"
+                  >
+                    <span className="flex w-full items-start justify-between gap-2">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-ui-border bg-ui-muted text-ui-primary" aria-hidden="true"><FileText className="size-4" /></span>
+                      <Badge variant={archived ? 'secondary' : paused ? 'warning' : 'success'}>
+                        {archived ? 'Đã lưu trữ' : paused ? 'Đang tạm dừng' : 'Đang hoạt động'}
+                      </Badge>
+                    </span>
+                    <span className="block w-full space-y-1">
+                      <strong className="block text-base font-semibold leading-snug">{a.title}</strong>
+                      <span className="block text-xs text-ui-muted-fg">Mở đợt chấm để xem đề, tải bài và duyệt kết quả</span>
+                    </span>
+                    <span className="mt-auto flex w-full items-center justify-between border-t border-ui-border pt-3 text-xs font-medium text-ui-primary">
+                      <span>Mở đợt chấm</span>
+                      <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : (
-          <Empty>
+          <Empty className="rounded-lg border border-dashed border-ui-border bg-ui-card py-12">
             <EmptyHeader>
               <EmptyMedia variant="icon"><FileText aria-hidden="true" /></EmptyMedia>
               <EmptyTitle>Chưa có đợt chấm nào</EmptyTitle>
-              <EmptyDescription>Chưa có đợt chấm nào trong phạm vi đã chọn.</EmptyDescription>
+              <EmptyDescription>Chưa có đợt chấm nào trong phạm vi đã chọn. Chọn lớp và môn rồi tạo đợt chấm đầu tiên.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         )}
@@ -236,24 +208,105 @@ export default function AssessmentsPage() {
           </div>
         )}
       </section>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Tạo đợt chấm mới</DialogTitle>
+            <DialogDescription>Thiết lập nhanh một đợt chấm cho lớp và môn đã chọn.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={e => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              void run(async () => {
+                const created = await assessmentApi.create({
+                  title: String(data.get('title')),
+                  classId,
+                  subjectId,
+                  academicYearId: selectedClass!.academicYearId,
+                  examDate: String(data.get('date')),
+                  term: Number(data.get('term')),
+                  testType: String(data.get('type')),
+                  coefficient: Number(data.get('coefficient')),
+                  maxScoreUnits: pointsToUnits(Number(data.get('max'))),
+                });
+                setCreateOpen(false);
+                navigate(`/teaching/assessments/${created.id}`);
+              });
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="assessment-create-title">Tên đợt chấm</Label>
+              <Input id="assessment-create-title" name="title" required maxLength={200} placeholder="VD: Kiểm tra Công nghệ 8 – giữa kỳ" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {CREATE_FIELDS.map(field => (
+                <div key={field.name} className={field.name === 'date' ? 'space-y-1.5 sm:col-span-2' : 'space-y-1.5'}>
+                  <Label htmlFor={`assessment-create-${field.name}`}>{field.label}</Label>
+                  {field.options ? (
+                    <NativeSelect id={`assessment-create-${field.name}`} name={field.name}>
+                      {field.options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                    </NativeSelect>
+                  ) : (
+                    <Input id={`assessment-create-${field.name}`} name={field.name} type={field.type ?? 'text'} defaultValue={field.defaultValue} min={field.min} max={field.max} step={field.step} required={field.required} />
+                  )}
+                </div>
+              ))}
+            </div>
+            {classId && subjectId && !canCreateSelected && (
+              <p role="status" className="text-sm text-ui-muted-fg">
+                {selectedSubject?.pilotState === 'paused'
+                  ? 'Môn này đang tạm dừng tạo đợt chấm mới; bạn vẫn xem và duyệt các đợt chấm đã tạo bên dưới.'
+                  : 'Lớp và môn này chưa mở thí điểm chấm bài tự động.'}
+              </p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Huỷ</Button>
+              <Button type="submit" disabled={busy || !classId || !subjectId || !canCreateSelected}>Tạo đợt chấm</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
 
+const PREVIEW_STEPS = [
+  { icon: <Plus className="size-4" />, title: 'Tạo đợt chấm', body: 'Chọn từng học sinh, chụp hoặc thêm ảnh/PDF có cả đề và bài làm, rồi tải các nhóm của cả lớp.' },
+  { icon: <ScanLine className="size-4" />, title: 'Chấm theo mã đề', body: 'Nếu có file Word đề và đáp án, tải một file cho mỗi mã đề rồi duyệt bản nháp một lần. Hệ thống đối chiếu nội dung trước khi áp đáp án.' },
+  { icon: <Sparkles className="size-4" />, title: 'Kiểm tra và chốt', body: 'Xem các câu cần kiểm tra, bổ sung trang nếu thiếu và chốt những bài đủ điều kiện vào sổ điểm.' },
+];
+
 function AssessmentPreview() {
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-4 px-4 py-6 text-sm text-ui-fg">
-      <h1 className="text-2xl font-bold">Chấm bài AI</h1>
+    <main className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-10">
+      <header className="space-y-1.5">
+        <span className="text-xs font-semibold uppercase tracking-wider text-ui-primary">Đánh giá bài làm</span>
+        <h1 className="text-3xl font-semibold tracking-tight">Chấm bài AI</h1>
+        <p className="max-w-2xl text-sm text-ui-muted-fg">Bản xem trước quy trình chấm bài với dữ liệu minh họa. Các thao tác thật sẽ khả dụng khi kho lưu trữ và dịch vụ AI sẵn sàng.</p>
+      </header>
+
       <Card>
-        <CardHeader className="gap-1">
-          <CardTitle className="text-base"><h2>Xem trước quy trình chấm bài</h2></CardTitle>
-          <CardDescription>Đây là bản xem trước với dữ liệu minh họa. Các thao tác thật sẽ khả dụng khi kho lưu trữ và dịch vụ AI sẵn sàng.</CardDescription>
+        <CardHeader className="flex flex-row items-start gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-ui-border bg-ui-muted text-ui-primary" aria-hidden="true"><Upload className="size-4" /></span>
+          <div className="space-y-0.5">
+            <CardTitle className="text-base"><h2>Xem trước quy trình chấm bài</h2></CardTitle>
+            <CardDescription>Đây là bản xem trước với dữ liệu minh họa. Các thao tác thật sẽ khả dụng khi kho lưu trữ và dịch vụ AI sẵn sàng.</CardDescription>
+          </div>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <ol className="list-decimal space-y-1 pl-5">
-            <li><strong>Tạo đợt chấm.</strong> Chọn từng học sinh, chụp hoặc thêm ảnh/PDF có cả đề và bài làm, rồi tải các nhóm của cả lớp.</li>
-            <li><strong>Chấm theo mã đề.</strong> Nếu có file Word đề và đáp án, tải một file cho mỗi mã đề rồi duyệt bản nháp một lần. Hệ thống đối chiếu nội dung trước khi áp đáp án.</li>
-            <li><strong>Kiểm tra và chốt.</strong> Xem các câu cần kiểm tra, bổ sung trang nếu thiếu và chốt những bài đủ điều kiện vào sổ điểm.</li>
+        <CardContent className="space-y-5">
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {PREVIEW_STEPS.map((step, index) => (
+              <li key={step.title} className="rounded-lg border border-ui-border bg-ui-bg p-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="grid size-7 place-items-center rounded-md border border-ui-border bg-ui-muted text-ui-primary" aria-hidden="true">{step.icon}</span>
+                  <strong className="text-sm">{index + 1}. {step.title}</strong>
+                </div>
+                <p className="text-xs leading-relaxed text-ui-muted-fg">{step.body}</p>
+              </li>
+            ))}
           </ol>
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled>Tạo đợt chấm</Button>
@@ -264,7 +317,8 @@ function AssessmentPreview() {
           </div>
         </CardContent>
       </Card>
-      <div className="overflow-hidden rounded-lg border border-ui-border">
+
+      <div className="overflow-hidden rounded-lg border border-ui-border bg-ui-card">
         <Table>
           <TableCaption>Kết quả minh họa</TableCaption>
           <TableHeader>

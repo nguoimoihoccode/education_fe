@@ -1,4 +1,6 @@
 import { Suspense, lazy, useState, type MouseEvent } from 'react';
+import { ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import { Button } from '@/components/ui/shadcn';
 
 export type PolygonPoint = [number, number];
 export type ViewerRegion = { id: string; polygon?: number[][] | null; text?: string | null };
@@ -96,20 +98,20 @@ export function AssessmentPageViewer({
 
   return (
     <>
-      <div className="assessment-zoom-bar" role="group" aria-label="Thu phóng ảnh">
-        <button type="button" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom((value) => clampZoom(value - ZOOM_STEP))}>
-          Thu nhỏ ảnh
-        </button>
-        <span aria-live="polite">{Math.round(zoom * 100)}%</span>
-        <button type="button" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom((value) => clampZoom(value + ZOOM_STEP))}>
-          Phóng to ảnh
-        </button>
-        <button type="button" disabled={zoom === MIN_ZOOM} onClick={() => setZoom(1)}>
-          Đặt lại cỡ ảnh
-        </button>
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Thu phóng ảnh">
+        <Button type="button" variant="outline" size="sm" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom((value) => clampZoom(value - ZOOM_STEP))}>
+          <ZoomOut aria-hidden="true" />Thu nhỏ ảnh
+        </Button>
+        <span aria-live="polite" className="min-w-12 text-center text-xs font-medium text-ui-muted-fg">{Math.round(zoom * 100)}%</span>
+        <Button type="button" variant="outline" size="sm" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom((value) => clampZoom(value + ZOOM_STEP))}>
+          <ZoomIn aria-hidden="true" />Phóng to ảnh
+        </Button>
+        <Button type="button" variant="ghost" size="sm" disabled={zoom === MIN_ZOOM} onClick={() => setZoom(1)}>
+          <RotateCcw aria-hidden="true" />Đặt lại cỡ ảnh
+        </Button>
       </div>
       <div
-        className="assessment-evidence-stage"
+        className="max-h-[72vh] overflow-auto rounded-lg border border-ui-border bg-ui-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-ring/50 max-sm:max-h-[60vh]"
         role="region"
         aria-label={`Khung ảnh trang bài ${pageNumber}`}
         tabIndex={0}

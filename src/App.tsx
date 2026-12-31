@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { Layout } from '@/components/layout';
+import { TeacherShell } from '@/components/layout/TeacherShell';
 import { ProtectedRoute } from '@/components/auth';
 import { queryClient } from '@/config';
 import type { User } from '@/api/auth.api';
@@ -271,9 +272,9 @@ function App() {
             },
           }}
         />
-        <Layout>
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route element={<LayoutShell />}>
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ComingSoon />} />
@@ -505,9 +506,6 @@ function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route path="/teaching/assessments" element={<ProtectedRoute roles={SCHOOL_WRITE_ROLES}><AssessmentsPage /></ProtectedRoute>} />
-              <Route path="/teaching/assessments/:assessmentId" element={<ProtectedRoute roles={SCHOOL_WRITE_ROLES}><AssessmentRunPage /></ProtectedRoute>} />
-              <Route path="/teaching/assessments/:assessmentId/submissions/:submissionId" element={<ProtectedRoute roles={SCHOOL_WRITE_ROLES}><AssessmentSubmissionPage /></ProtectedRoute>} />
               {/* Teaching hub (GVCN) — Phase 2. Open to any signed-in user: the
                   pages scope to "my classes" and the server confines every
                   read per class, so a non-GVCN gets an empty notice. */}
@@ -616,11 +614,34 @@ function App() {
               <Route path="/unauthorized" element={<ComingSoon />} />
               <Route path="/" element={<LandingPageNew />} />
               <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </Suspense>
-        </Layout>
+            </Route>
+
+            {/* Grading workspace: its own modern shell (sidebar + header),
+                outside the legacy Layout. Paths are unchanged. */}
+            <Route
+              element={
+                <ProtectedRoute roles={SCHOOL_WRITE_ROLES}>
+                  <TeacherShell />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/teaching/assessments" element={<AssessmentsPage />} />
+              <Route path="/teaching/assessments/:assessmentId" element={<AssessmentRunPage />} />
+              <Route path="/teaching/assessments/:assessmentId/submissions/:submissionId" element={<AssessmentSubmissionPage />} />
+            </Route>
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </QueryClientProvider>
+  );
+}
+
+/** Legacy app shell for every route that is not part of the grading workspace. */
+function LayoutShell() {
+  return (
+    <Layout>
+      <Outlet />
+    </Layout>
   );
 }
 
